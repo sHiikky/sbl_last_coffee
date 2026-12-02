@@ -25,6 +25,7 @@ const React = {
 const native = Object.fromEntries(['View', 'Text', 'TextInput', 'TouchableOpacity', 'FlatList', 'ScrollView', 'Pressable', 'ActivityIndicator'].map(name => [name, name]));
 native.useWindowDimensions = () => ({ width: 420, height: 900 });
 native.StyleSheet = require('./load-installed-stylesheet.cjs')(); native.Platform = { OS: 'web' };
+native.Animated = { Value: class {}, View: 'AnimatedView' };
 const tokens = load('theme/tokens.js');
 const { collapseSizeVariants } = load('lib/catalogService.js', { './supabaseClient': {} });
 const shared = {
@@ -95,6 +96,7 @@ let statusValue;
 const statusView = loadView('screens/OrderSuccessScreen.js', {
   ...shared, '../components/HoloRing': 'HoloRing', '../components/PrimaryButton': 'PrimaryButton',
   '../components/OrderPreparationProgress': 'OrderPreparationProgress',
+  '../data/privacyPolicy': { privacyPolicyContact: { phone: '+70000000000' } },
   '../lib/orderPresentation': present, '../hooks/useOrderStatus': () => statusValue,
 });
 statusValue = { status: 'ready', orderNumber: 42, details: { total: 100, bonus_redeemed: 20, pickup_at: '2026-10-29T05:00:00Z', pickup_point: 'Ленина, 72', customer_name: 'Тест' }, error: new Error('offline'), refreshing: false, refresh: () => { retries++; } };
@@ -107,4 +109,62 @@ assert.match(text(statusView({ order: { supabaseOrderId: 'order-id' } })), /Оп
 statusValue = { status: 'new', refresh: () => {} };
 tree = statusView({ order: { total: 999, orderNumber: 'SBL-0000' } });
 assert.match(text(tree), /Проверяем заказ/); assert.doesNotMatch(text(tree), /SBL-0000|999 ₽|Заказ принят/);
+const orderProps = { order: { supabaseOrderId: 'new-order' } };
+let cancellations = 0;
+statusValue = { status: 'new', orderNumber: 42, refresh: () => {}, cancelOrder: () => { cancellations++; } };
+tree = statusView(orderProps);
+assert.ok(nodes(tree).some(node => node.props?.onPress && text(node).trim() === 'Отменить заказ'));
+assert.doesNotMatch(text(tree), /Да, отменить заказ/);
+stateOverrides = ['new-order', null];
+tree = statusView(orderProps);
+nodes(tree).find(node => node.props?.onPress && text(node).trim() === 'Да, отменить заказ').props.onPress();
+assert.equal(cancellations, 1);
+statusValue.status = 'accepted';
+assert.match(text(statusView(orderProps)), /Связаться с кофейней/);
+assert.doesNotMatch(text(statusView(orderProps)), /Отменить заказ/);
+statusValue.status = 'cancelled';
+assert.match(text(statusView(orderProps)), /Заказ отменён/);
+assert.doesNotMatch(text(statusView(orderProps)), /НАЗОВИТЕ НОМЕР В КОФЕЙНЕ|Отменить заказ/);
 console.log('PASS: real status component shows current status, exact cash due, retry and no invented confirmed order');
+
+const detailsView = loadView('components/profile/OrderHistoryDetails.js', {
+  ...shared, '../../data/products': shared['../data/products'], '../../theme/tokens': tokens,
+  '../../lib/orderPresentation': present, '../../lib/cartOptions': load('lib/cartOptions.js'),
+});
+const historyCard = loadView('components/profile/OrderHistoryCard.js', {
+  ...shared, '../../data/products': { ...shared['../data/products'], getProductById: (list, id) => list.find(product => product.id === id) },
+  '../../theme/tokens': tokens, '../../lib/orderPresentation': present, '../ProductImage': 'ProductImage',
+  './OrderHistoryDetails': detailsView, 'expo-haptics': { impactAsync() {}, ImpactFeedbackStyle: { Light: 'light' } },
+});
+const renderText = tree => {
+  if (typeof tree === 'function') return '';
+  if (typeof tree?.type === 'function') return renderText(tree.type(tree.props));
+  if (typeof tree === 'string' || typeof tree === 'number') return String(tree);
+  return (tree?.props?.children || []).flat(Infinity).map(renderText).join(' ');
+};
+const historyOrder = { id: 'history-id', orderNumber: '№42', status: 'completed', total: 130,
+  pickupPoint: 'Ленина, 72', pickupAt: '2026-12-02T06:00:00Z', itemCount: 1,
+  items: [{ id: 'latte', name: 'Латте · 350 мл' }],
+  receipt: { items: [{ key: 'latte', name: 'Латте · 350 мл', qty: 1, lineTotal: 160,
+    modifiers: [{ id: 'milk', name: 'Овсяное молоко', quantity: 1 }], preparationNote: 'Без льда' }],
+  subtotal: 160, cashDue: 130, paymentRecorded: true, paymentKnown: true, paid: 130, redeemed: 30, earned: 6 },
+};
+let toggles = 0, repeats = 0;
+const cardProps = { order: historyOrder, products: [{ id: 'latte', name: 'Свежее название из меню', cardFit: 'cover' }],
+  onToggle: () => { toggles++; }, onRepeat: () => { repeats++; } };
+tree = historyCard({ ...cardProps, expanded: false });
+assert.doesNotMatch(renderText(tree), /Состав заказа|Свежее название из меню/);
+assert.equal(tagged(tree, 'ProductImage').props.contentFit, 'contain');
+nodes(tree).find(node => node.props?.accessibilityLabel === 'Раскрыть заказ №42').props.onPress();
+nodes(tree).find(node => node.props?.accessibilityLabel === 'Повторить заказ').props.onPress();
+assert.equal(toggles, 1); assert.equal(repeats, 1);
+tree = historyCard({ ...cardProps, expanded: true });
+assert.match(renderText(tree), /Латте · 350 мл.*Овсяное молоко.*Без льда.*160 ₽/);
+assert.match(renderText(tree), /Бонусы списаны −30.*Бонусы начислены \+6.*Оплачено 130 ₽.*Ленина, 72/);
+const cancelledReceipt = { ...historyOrder.receipt, paymentRecorded: false, paid: null, earned: 0, refunded: 30 };
+tree = detailsView({ order: { ...historyOrder, status: 'cancelled', receipt: cancelledReceipt } });
+assert.match(renderText(tree), /Бонусы возвращены \+30.*Оплата Не оплачен/);
+assert.doesNotMatch(renderText(tree), /Оплачено|К оплате при получении/);
+assert.match(renderText(detailsView({ order: { ...historyOrder, status: 'new', receipt: cancelledReceipt } })), /К оплате при получении 130 ₽/);
+assert.match(renderText(detailsView({ order: { status: 'completed' } })), /Состав заказа недоступен.*Оплата Не подтверждена/);
+console.log('PASS: collapsed and expanded history, separate repeat action, stored items, payment, returned bonuses and legacy data');

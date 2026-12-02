@@ -1,28 +1,28 @@
 // components/profile/OrderHistoryCard.js
 // Карточка одного заказа в истории профиля.
-// Фото и название берём из каталога по id первого товара заказа.
+// Фото берём из каталога по id, название — из снимка заказа.
 import React, { useRef } from 'react';
-import { View, TouchableOpacity, Animated, StyleSheet } from 'react-native';
+import { View, Pressable, TouchableOpacity, Animated, StyleSheet } from 'react-native';
 import Text from '../AppText';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import ProductImage from '../ProductImage';
-import { getProductById } from '../../data/products';
+import OrderHistoryDetails from './OrderHistoryDetails';
+import { formatPrice, getProductById } from '../../data/products';
+import { orderAmount } from '../../lib/orderPresentation';
 import { colors, spacing, radius, shadow } from '../../theme/tokens';
 
 
 function formatDate(dateString) {
-  try {
-    return new Date(dateString).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Asia/Tomsk' });
-  } catch {
-    return 'Недавно';
-  }
+  if (!Number.isFinite(Date.parse(dateString))) return '';
+  return new Date(dateString).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Asia/Tomsk' });
 }
 
 function pluralPositions(n) {
   return n === 1 ? 'позиция' : n < 5 ? 'позиции' : 'позиций';
 }
 
-export default function OrderHistoryCard({ order, products = [], onRepeat }) {
+export default function OrderHistoryCard({ order, products = [], onRepeat, expanded, onToggle }) {
   const scale = useRef(new Animated.Value(1)).current;
 
   const pressIn = () => Animated.timing(scale, { toValue: 0.96, duration: 110, useNativeDriver: true }).start();
@@ -36,34 +36,38 @@ export default function OrderHistoryCard({ order, products = [], onRepeat }) {
   const firstItem = order.items?.[0];
   const firstProduct = firstItem ? getProductById(products, firstItem.id) : null;
   const itemCount = order.itemCount ?? 0;
-  const statusLabels = { new: 'Принят', accepted: 'Подтверждён', preparing: 'Готовится', ready: 'Готов к выдаче', completed: 'Выдан', cancelled: 'Отменён' };
+  const total = order.receipt ? order.receipt.cashDue : orderAmount(order.total);
+  const statusLabels = { new: 'Ожидает подтверждения', accepted: 'Принят', preparing: 'Готовится', ready: 'Готов к выдаче', completed: 'Выдан', cancelled: 'Отменён' };
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.topRow}>
+      <Pressable onPress={onToggle} accessible={false} style={styles.topRow}>
         <Text style={styles.orderNumber} numberOfLines={1}>{order.orderNumber}</Text>
         <Text style={styles.date}>{formatDate(order.createdAt)}</Text>
-      </View>
+      </Pressable>
 
       <View style={styles.body}>
-        <ProductImage
-          source={firstProduct?.image}
-          category={firstProduct?.category}
-          aspectRatio={1}
-          borderRadius={17}
-          contentFit={firstProduct?.cardFit || 'cover'}
-          contentPosition={firstProduct?.imagePosition || 'center'}
-          style={styles.thumb}
-        />
+        <Pressable onPress={onToggle} accessible={false}>
+          <ProductImage
+            source={firstProduct?.image}
+            category={firstProduct?.category}
+            aspectRatio={1}
+            borderRadius={17}
+            contentFit="contain"
+            style={styles.thumb}
+          />
+        </Pressable>
 
         <View style={{ flex: 1, marginLeft: spacing.md }}>
-          <Text style={styles.productLine} numberOfLines={1}>
-            {firstProduct?.displayName || firstProduct?.name || firstItem?.name || 'Заказ SBL'}{itemCount ? ` · ${itemCount} ${pluralPositions(itemCount)}` : ''}
-          </Text>
-          {!!statusLabels[order.status] && <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 5 }}>{statusLabels[order.status]}</Text>}
+          <Pressable onPress={onToggle} accessible={false}>
+            <Text style={styles.productLine} numberOfLines={1}>
+              {firstItem?.name || firstProduct?.displayName || firstProduct?.name || 'Заказ SBL'}{itemCount ? ` · ${itemCount} ${pluralPositions(itemCount)}` : ''}
+            </Text>
+            {!!statusLabels[order.status] && <Text style={styles.status}>{statusLabels[order.status]}</Text>}
+          </Pressable>
 
           <View style={styles.footerRow}>
-            <Text style={styles.price}>{Number(order.total || 0).toLocaleString('ru-RU')} ₽</Text>
+            {total !== null && <Text style={styles.price}>{formatPrice(total)}</Text>}
             <Animated.View style={{ transform: [{ scale }] }}>
               <TouchableOpacity
                 style={styles.repeatButton}
@@ -80,6 +84,14 @@ export default function OrderHistoryCard({ order, products = [], onRepeat }) {
           </View>
         </View>
       </View>
+
+      <Pressable onPress={onToggle} style={styles.toggle}
+        accessibilityRole="button" accessibilityState={{ expanded }}
+        accessibilityLabel={`${expanded ? 'Свернуть' : 'Раскрыть'} заказ ${order.orderNumber || ''}`.trim()}>
+        <Text style={styles.toggleText}>{expanded ? 'Свернуть' : 'Детали заказа'}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
+      </Pressable>
+      {expanded && <OrderHistoryDetails order={order} />}
     </View>
   );
 }
@@ -99,7 +111,8 @@ const styles = StyleSheet.create({
   body: { flexDirection: 'row', alignItems: 'center' },
   thumb: { width: 108 },
   productLine: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.md },
+  status: { color: colors.textSecondary, fontSize: 12, marginTop: 5 },
+  footerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.md },
   price: { fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'], color: colors.textPrimary },
   repeatButton: {
     minHeight: 42,
@@ -110,4 +123,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   repeatButtonText: { fontSize: 14, fontWeight: '600', color: colors.accent },
+  toggle: { marginTop: spacing.sm, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  toggleText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
 });

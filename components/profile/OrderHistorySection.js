@@ -1,6 +1,6 @@
 // components/profile/OrderHistorySection.js
 // Список всех заказов пользователя в профиле (+ пустое состояние).
-import React from 'react';
+import React, { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import Text from '../AppText';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,8 @@ import OrderHistoryCard from './OrderHistoryCard';
 import { colors, spacing, radius } from '../../theme/tokens';
 
 export default function OrderHistorySection({ orders = [], products = [], onRepeat, onGoToMenu }) {
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+
   if (!orders.length) {
     return (
       <View style={styles.emptyWrap}>
@@ -37,7 +39,9 @@ export default function OrderHistorySection({ orders = [], products = [], onRepe
       <Text style={styles.title}>История заказов</Text>
       <View style={{ gap: spacing.md }}>
         {orders.map(order => (
-          <OrderHistoryCard key={order.id} order={order} products={products} onRepeat={onRepeat} />
+          <OrderHistoryCard key={order.id} order={order} products={products} onRepeat={onRepeat}
+            expanded={expandedOrderId === order.id}
+            onToggle={() => setExpandedOrderId(current => current === order.id ? null : order.id)} />
         ))}
       </View>
     </View>

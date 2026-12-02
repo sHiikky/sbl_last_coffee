@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { View, ScrollView, Pressable, StyleSheet, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, ScrollView, Pressable, StyleSheet, Platform, Linking } from 'react-native';
 import Text from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -9,13 +9,14 @@ import OrderPreparationProgress from '../components/OrderPreparationProgress';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, spacing, brand, radius, typography } from '../theme/tokens';
 import { formatPrice } from '../data/products';
+import { privacyPolicyContact } from '../data/privacyPolicy';
 import { orderStatusPresentation, orderCashDue, orderNumberLabel, orderPickupLabel } from '../lib/orderPresentation';
 import useOrderStatus from '../hooks/useOrderStatus';
 
 export default function OrderSuccessScreen({ order, onDone, onFinished }) {
   const insets = useSafeAreaInsets();
   const orderId = order?.supabaseOrderId;
-  const { status: liveStatus, orderNumber: liveOrderNumber, details, error, refreshing, lastUpdatedAt, refresh } = useOrderStatus(orderId, {
+  const { status: liveStatus, orderNumber: liveOrderNumber, details, error, refreshing, lastUpdatedAt, refresh, cancelling, cancelError, cancelOrder } = useOrderStatus(orderId, {
     initialStatus: orderId ? order?.status : null,
     onFinished,
   });
@@ -28,6 +29,24 @@ export default function OrderSuccessScreen({ order, onDone, onFinished }) {
   const customer = [details?.customer_name || order?.customerName, details?.customer_phone || order?.customerPhone].filter(Boolean).join(' · ');
   const paidAt = details?.paid_at || order?.paidAt;
   const previousStatus = useRef({ orderId, status });
+  const [confirmingOrderId, setConfirmingOrderId] = useState(null);
+  const [phoneErrorOrderId, setPhoneErrorOrderId] = useState(null);
+  const confirmCancellation = !!orderId && confirmingOrderId === orderId;
+  const cancellationClosed = cancelError?.message === 'ORDER_NOT_CANCELLABLE';
+  const canCancel = !!orderId && status === 'new' && !paidAt && !cancellationClosed;
+  const showContact = !!orderId && !meta.isFinal && (!!cancelError || ['accepted', 'preparing', 'ready'].includes(status));
+  const cancellationMessage = cancellationClosed
+    ? 'Самостоятельная отмена уже недоступна. Свяжитесь с кофейней.'
+    : 'Не удалось подтвердить отмену. Обновите статус заказа или свяжитесь с кофейней.';
+
+  const callCafe = async () => {
+    try {
+      await Linking.openURL(`tel:${privacyPolicyContact.phone}`);
+      setPhoneErrorOrderId(null);
+    } catch (_) {
+      setPhoneErrorOrderId(orderId);
+    }
+  };
 
   useEffect(() => {
     const previous = previousStatus.current;
@@ -52,7 +71,7 @@ export default function OrderSuccessScreen({ order, onDone, onFinished }) {
           </HoloRing>
           <Text style={styles.headline}>{meta.headline}</Text>
           <Text style={styles.description}>{meta.description}</Text>
-          {orderNumber ? <View style={styles.numberPill}><Text style={styles.number}>{orderNumber}</Text><Text style={styles.numberHint}>НАЗОВИТЕ НОМЕР В КОФЕЙНЕ</Text></View>
+          {orderNumber ? <View style={styles.numberPill}><Text style={styles.number}>{orderNumber}</Text>{!meta.isCancelled && <Text style={styles.numberHint}>НАЗОВИТЕ НОМЕР В КОФЕЙНЕ</Text>}</View>
             : <Text style={styles.pendingNumber}>Номер появится после подтверждения сервера</Text>}
         </View>
 
@@ -66,6 +85,29 @@ export default function OrderSuccessScreen({ order, onDone, onFinished }) {
         </View>
 
         {!meta.isCancelled && !!status && <OrderPreparationProgress status={status} changedAt={details?.updated_at || order?.updatedAt} />}
+
+        {(canCancel || cancelling || showContact) && <View style={styles.orderActions}>
+          {!!cancelError && !meta.isFinal && <Text style={styles.caption} accessibilityLiveRegion="polite">{cancellationMessage}</Text>}
+          {cancelling ? <Text style={styles.caption} accessibilityLiveRegion="polite">Отменяем заказ…</Text> : canCancel && (
+            confirmCancellation ? <>
+              <Text style={styles.detailTitle}>Отменить заказ?</Text>
+              <Text style={styles.caption}>Кофейня не будет готовить этот заказ.</Text>
+              <PrimaryButton label="Оставить заказ" fullWidth variant="silver" onPress={() => setConfirmingOrderId(null)} />
+              <Pressable style={styles.actionButton} accessibilityRole="button" onPress={() => {
+                setConfirmingOrderId(null);
+                void cancelOrder();
+              }}><Text style={styles.cancelText}>Да, отменить заказ</Text></Pressable>
+            </> : <Pressable style={styles.actionButton} accessibilityRole="button" onPress={() => setConfirmingOrderId(orderId)}>
+              <Text style={styles.cancelText}>Отменить заказ</Text>
+            </Pressable>
+          )}
+          {showContact && !cancelling && <>
+            <Pressable style={styles.actionButton} accessibilityRole="link" onPress={() => { void callCafe(); }}>
+              <Text style={styles.contactText}>Связаться с кофейней</Text>
+            </Pressable>
+            {phoneErrorOrderId === orderId && <Text style={styles.caption} selectable>{privacyPolicyContact.phone}</Text>}
+          </>}
+        </View>}
 
         {!!error && <View style={styles.networkNotice} accessibilityLiveRegion="polite">
           <Ionicons name="cloud-offline-outline" size={22} color={colors.textPrimary} />
@@ -105,6 +147,10 @@ const styles = StyleSheet.create({
   amountRow: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md, alignItems: 'center' },
   amount: { fontSize: 22, fontWeight: '600', fontVariant: ['tabular-nums'], color: colors.textPrimary },
   caption: { fontSize: 12, lineHeight: 18, color: colors.textSecondary },
+  orderActions: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, borderRadius: radius.medium, padding: spacing.md, marginTop: spacing.xl, gap: spacing.sm },
+  actionButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.sm },
+  cancelText: { color: colors.danger, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  contactText: { color: colors.accent, fontSize: 14, fontWeight: '700', textAlign: 'center' },
   progressSection: { marginTop: spacing.xl },
   progressTrack: { height: 7, borderRadius: radius.pill, backgroundColor: colors.skeleton, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.accent },

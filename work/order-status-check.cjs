@@ -7,7 +7,9 @@ const React={
  useRef(initial){const h=active,i=h.cursor++;if(!h.slots[i])h.slots[i]={value:{current:initial}};return h.slots[i].value;},
  useEffect(callback,deps){const h=active,i=h.cursor++,old=h.slots[i];if(!old||!deps.every((v,n)=>Object.is(v,old.deps[n])))h.effects.push(()=>{old?.cleanup?.();h.slots[i]={deps,cleanup:callback()};});},
 };
-const supabase={from(){return{select(){return this;},eq(){return this;},async single(){if(plan){const p=plan;plan=null;return p;}return{data:{status:'new',order_number:42}};}};},channel(name){const ch={name,on(_event,_filter,cb){this.cb=cb;return this;},subscribe(cb){this.status=cb;return this;}};channels.push(ch);return ch;},removeChannel(ch){ch.removed=true;}};
+let cancelPlan;
+const cancellations = [];
+const supabase={from(){return{select(){return this;},eq(){return this;},async single(){if(plan){const p=plan;plan=null;return p;}return{data:{status:'new',order_number:42}};}};},rpc(name,params){cancellations.push([name,params.p_order_id]);return cancelPlan;},channel(name){const ch={name,on(_event,_filter,cb){this.cb=cb;return this;},subscribe(cb){this.status=cb;return this;}};channels.push(ch);return ch;},removeChannel(ch){ch.removed=true;}};
 const AppState={currentState:'active',addEventListener(_event,cb){return{remove(){}};}};
 const modules={react:React,'react-native':{AppState},'../lib/supabaseClient':{supabase}};
 const mod={exports:{}};vm.runInNewContext(code,{module:mod,exports:mod.exports,require:n=>modules[n],setInterval(cb){timers.add(cb);return cb;},clearInterval(cb){timers.delete(cb);}});
@@ -40,6 +42,39 @@ function harness(id){const h={slots:[],cursor:0,effects:[],id,finished:0};h.rend
  plan=Promise.resolve({data:{status:'preparing',order_number:42}});
  [...timers][0]();await flush();assert.equal(vps.render().status,'preparing');
  vps.stop();assert.equal(timers.size,0);
+
+ const owner = harness('cancel-unpaid');
+ owner.render(); await flush();
+ let finishCancel; cancelPlan = new Promise(resolve => { finishCancel = resolve; });
+ const request = owner.render().cancelOrder();
+ assert.equal(owner.render().cancelling, true);
+ void owner.render().cancelOrder();
+ assert.deepEqual(cancellations, [['cancel_my_pickup_order', 'cancel-unpaid']]);
+ let delayedRead; plan = new Promise(resolve => { delayedRead = resolve; });
+ const read = owner.render().refresh();
+ finishCancel({ data: { status: 'cancelled', order_number: 42 } });
+ await request;
+ delayedRead({ data: { status: 'new', order_number: 42 } }); await read;
+ assert.equal(owner.render().status, 'cancelled'); assert.equal(owner.finished, 1);
+ assert.equal(owner.render().cancelling, false);
+
+ const accepted = harness('accepted-by-staff');
+ accepted.render(); await flush();
+ cancelPlan = Promise.resolve({ error: new Error('ORDER_NOT_CANCELLABLE') });
+ plan = Promise.resolve({ data: { status: 'accepted', order_number: 43 } });
+ await accepted.render().cancelOrder(); await flush();
+ assert.equal(accepted.render().status, 'accepted');
+ assert.equal(accepted.render().cancelError.message, 'ORDER_NOT_CANCELLABLE');
+ assert.equal(accepted.finished, 0);
+
+ let finishOldCancel; cancelPlan = new Promise(resolve => { finishOldCancel = resolve; });
+ const previousRequest = accepted.render().cancelOrder();
+ accepted.id = 'different-order'; accepted.render(); await flush();
+ finishOldCancel({ data: { status: 'cancelled', order_number: 43 } }); await previousRequest;
+ assert.equal(accepted.render().status, 'new');
+ assert.equal(accepted.finished, 0);
+ owner.stop(); accepted.stop();
  console.log('PASS: unique channels for the same order, late GET cannot overwrite realtime, terminal status cannot reopen, new order resets state, channels/timers are cleaned');
  console.log('PASS: server order details, explicit retry, preserved offline status, recovered errors and channel failure');
+ console.log('PASS: cancellation is single-flight, refreshes staff races and ignores responses for another order');
 })().catch(error=>{console.error(error);process.exitCode=1;});

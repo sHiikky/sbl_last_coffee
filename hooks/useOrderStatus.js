@@ -6,9 +6,10 @@ const FINAL_STATUSES = ['completed', 'cancelled'];
 let channelSequence = 0;
 
 export default function useOrderStatus(orderId, { initialStatus, onFinished } = {}) {
-  const emptySnapshot = () => ({ orderId, status: initialStatus || null, orderNumber: null, details: null, error: null, refreshing: false, lastUpdatedAt: null });
+  const emptySnapshot = () => ({ orderId, status: initialStatus || null, orderNumber: null, details: null, error: null, refreshing: false, lastUpdatedAt: null, cancelling: false, cancelError: null });
   const [snapshot, setSnapshot] = useState(emptySnapshot);
   const refreshRef = useRef(() => Promise.resolve());
+  const cancelRef = useRef(null);
   const finishedRef = useRef(onFinished);
   finishedRef.current = onFinished;
   useEffect(() => {
@@ -18,13 +19,14 @@ export default function useOrderStatus(orderId, { initialStatus, onFinished } = 
     let revision = 0;
     let inFlight = false;
     let queued = false;
+    let cancelling = false;
     let finalNotified = false;
     const apply = row => {
       if (stopped || !row?.status) return;
       setSnapshot(previous => {
         // Terminal orders cannot reopen, including after a delayed GET.
         if (previous.orderId === orderId && FINAL_STATUSES.includes(previous.status) && !FINAL_STATUSES.includes(row.status)) return previous;
-        return { orderId, status: row.status, orderNumber: row.order_number ?? previous.orderNumber,
+        return { ...previous, orderId, status: row.status, orderNumber: row.order_number ?? previous.orderNumber,
           details: { ...(previous.orderId === orderId ? previous.details : null), ...row },
           error: null, refreshing: previous.refreshing, lastUpdatedAt: Date.now() };
       });
@@ -59,6 +61,27 @@ export default function useOrderStatus(orderId, { initialStatus, onFinished } = 
       }
     }
     refreshRef.current = refresh;
+    const cancel = async () => {
+      if (stopped || cancelling) return;
+      cancelling = true;
+      setSnapshot(previous => ({ ...previous, cancelling: true, cancelError: null }));
+      try {
+        const { data, error } = await supabase.rpc('cancel_my_pickup_order', { p_order_id: orderId });
+        if (stopped) return;
+        if (error) throw error;
+        if (data?.status !== 'cancelled') throw new Error('CANCEL_NOT_CONFIRMED');
+        revision += 1;
+        apply(data);
+      } catch (error) {
+        if (stopped) return;
+        setSnapshot(previous => previous.status === 'cancelled' ? previous : { ...previous, cancelError: error });
+        void refresh();
+      } finally {
+        cancelling = false;
+        if (!stopped) setSnapshot(previous => ({ ...previous, cancelling: false }));
+      }
+    };
+    cancelRef.current = { orderId, cancel };
     channelSequence += 1;
     let channel;
     if (!pollingOnly) {
@@ -78,7 +101,18 @@ export default function useOrderStatus(orderId, { initialStatus, onFinished } = 
     void refresh();
     const foreground = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
     const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 15000);
-    return () => { stopped = true; if (refreshRef.current === refresh) refreshRef.current = () => Promise.resolve(); clearInterval(timer); foreground.remove(); if (channel) void supabase.removeChannel(channel); };
+    return () => {
+      stopped = true;
+      if (refreshRef.current === refresh) refreshRef.current = () => Promise.resolve();
+      if (cancelRef.current?.cancel === cancel) cancelRef.current = null;
+      clearInterval(timer);
+      foreground.remove();
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, [orderId]);
-  return { ...(snapshot.orderId === orderId ? snapshot : emptySnapshot()), refresh: () => refreshRef.current() };
+  return {
+    ...(snapshot.orderId === orderId ? snapshot : emptySnapshot()),
+    refresh: () => refreshRef.current(),
+    cancelOrder: () => cancelRef.current?.orderId === orderId ? cancelRef.current?.cancel() : undefined,
+  };
 }

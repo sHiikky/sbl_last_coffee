@@ -81,13 +81,45 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a,b) 
   assert.equal(source.getSnapshot().customerId, null);
   console.log('PASS: shared channel, session isolation, stale response rejection, reconnect/foreground/poll recovery, offline error and cleanup');
 
-  const { toCustomerOrder } = load('lib/customerOrders.js', { './supabaseClient': {} });
-  const order = toCustomerOrder({ id: 'o', order_number: 15, total: '200.50', bonus_redeemed: '50', bonus_earned: '7', status: 'completed', order_items: [
+  const { toCustomerOrder } = load('lib/customerOrders.js', {
+    './supabaseClient': {}, './orderPresentation': load('lib/orderPresentation.js', {}),
+  });
+  const order = toCustomerOrder({ id: 'o', order_number: 15, subtotal: '320.50', total: '200.50',
+    discount_total: 20, promo_code: 'SBL', reward_applied: true, reward_discount: 100,
+    bonus_redeemed: '50', bonus_earned: '7', status: 'completed',
+    paid_at: '2026-12-02T06:00:00Z', bonus_settled_at: '2026-12-02T06:00:00Z', bonus_cash_paid: '150.50', order_items: [
     { id: 'gift', product_id: 'cake', product_name: 'Cake', quantity: 1, price: '0' },
     { id: 'paid', product_id: 'cake', product_name: 'Cake', quantity: 2, price: '100.25' },
   ] });
   assert.equal(order.items.length, 1); assert.equal(order.items[0].qty, 3);
   assert.equal(order.items[0].unitPrice, 100.25); assert.equal(order.total, 150.5);
   assert.equal(order.itemCount, 3); assert.equal(order.status, 'completed');
+  assert.deepEqual(Array.from(order.receipt.items, ({ lineTotal }) => lineTotal), [0, 200.5]);
+  assert.equal(order.receipt.cashDue, 150.5);
+  assert.equal(order.receipt.paid, 150.5);
+  assert.equal(order.receipt.redeemed, 50);
+  assert.equal(order.receipt.earned, 7);
+  assert.equal(order.receipt.refunded, null);
+  assert.equal(order.receipt.discount, 20);
+  assert.equal(order.receipt.rewardDiscount, 100);
+  const cancelledOrder = toCustomerOrder({ id: 'cancelled', total: '320', bonus_redeemed: '50', bonus_refunded: true,
+    bonus_earned: 0, status: 'cancelled', paid_at: null, order_items: [
+      { id: 'drink', product_id: 'latte', product_name: 'Латте · 350 мл', quantity: 2, price: '160.00',
+        modifiers: [{ product_id: 'milk', name: 'Овсяное молоко', unit_price: 40, quantity: 1 }], preparation_note: 'Без льда' },
+    ] });
+  assert.equal(cancelledOrder.receipt.paid, null);
+  assert.equal(cancelledOrder.receipt.paymentKnown, true);
+  assert.equal(cancelledOrder.receipt.refunded, 50);
+  assert.equal(cancelledOrder.receipt.items[0].name, 'Латте · 350 мл');
+  assert.equal(cancelledOrder.receipt.items[0].modifiers[0].name, 'Овсяное молоко');
+  assert.equal(cancelledOrder.receipt.items[0].preparationNote, 'Без льда');
+  assert.equal(toCustomerOrder({ status: 'completed' }).receipt.paymentKnown, false);
+  assert.equal(toCustomerOrder({ status: 'completed' }).receipt.cashDue, null);
+  const paidThenCancelled = toCustomerOrder({ id: 'returned', status: 'cancelled', total: 0, bonus_redeemed: 0,
+    paid_at: '2026-12-02T06:00:00Z', bonus_settled_at: '2026-12-02T06:00:00Z', bonus_cash_paid: 0,
+    bonus_reversed_at: '2026-12-02T06:03:00Z', bonus_earned_original: 3 });
+  assert.equal(paidThenCancelled.receipt.paymentRecorded, true);
+  assert.equal(paidThenCancelled.receipt.paid, 0);
+  assert.equal(paidThenCancelled.receipt.reversed, 3);
   console.log('PASS: server order snapshots, numeric totals, gift/paid SKU aggregation and status');
 })().catch(error => { console.error(error); process.exitCode = 1; });
