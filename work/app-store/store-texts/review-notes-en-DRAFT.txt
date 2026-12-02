@@ -1,0 +1,13 @@
+DRAFT — replace [REVIEW_DEMO_PHONE] privately and verify this flow on the submitted build before using these notes.
+
+SBL coffee is a coffee shop app for physical drinks and food, collected at the cafe in Tomsk, Russia. Payment takes place at the cafe on pickup. The app does not sell digital goods or subscriptions and does not require in-app payment.
+
+The menu can be browsed without signing in. To use the review account, open Profile → «Войти», select the sign-in tab, enter [REVIEW_DEMO_PHONE], accept the displayed consent and tap «Получить номер для звонка». The configured review account uses a demo sign-in flow without a real phone call. Do not use a personal phone number for this test.
+
+The review account is intended to create isolated demo orders that are hidden from the ordinary cafe order queue and cannot be marked paid or handed over. Verify this behavior before submission.
+
+Ordering hours are 11:00–19:55 Asia/Tomsk (UTC+7). Outside ordering hours, checkout may be unavailable; the menu remains accessible. Do not claim that demo checkout is available 24/7 until this has been verified.
+
+Account deletion: Profile → «Удалить аккаунт и данные». Ordinary accounts with active orders must finish or cancel them before deletion. The review account's own demo orders are handled by the server's review deletion flow.
+
+Location access is optional and used while viewing the cafe map. A selected profile photo stays on the device. Camera and microphone are not used.

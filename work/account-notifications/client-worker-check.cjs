@@ -26,7 +26,7 @@ const account = load('lib/accountService.js', {
   './supabaseClient': { supabase: EMPTY, ensureAnonymousSession: async () => {} },
   './notificationService': { unregisterCurrentPushToken: async () => {} },
 });
-const workerModule = load('supabase/functions/_shared/orderNotificationWorker.js');
+const workerModule = load('backend/functions/_shared/orderNotificationWorker.js');
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
 const PROJECT = 'bff41dba-7718-423d-8898-1003aae445db';

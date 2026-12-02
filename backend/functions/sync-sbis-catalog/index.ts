@@ -1,4 +1,4 @@
-// supabase/functions/sync-sbis-catalog/index.ts
+// backend/functions/sync-sbis-catalog/index.ts
 // Supabase Edge Function: синхронизирует таблицу public.products из
 // каталога СБ�?С (priceListId=64, "Осень-Зима 25'26", точка 240).
 //

@@ -37,9 +37,9 @@ CREATE TABLE public.order_notification_outbox (
 );
 CREATE TABLE public.order_notification_deliveries (outbox_id uuid NOT NULL);
 
-\ir ../../supabase/migrations/20261110100000_push_campaigns.sql
-\ir ../../supabase/migrations/20261126120000_return_reminders.sql
-\ir ../../supabase/migrations/20261126121000_order_received_push.sql
+\ir ../../backend/migrations/20261110100000_push_campaigns.sql
+\ir ../../backend/migrations/20261126120000_return_reminders.sql
+\ir ../../backend/migrations/20261126121000_order_received_push.sql
 
 BEGIN;
 -- Pin business hours without altering the production migration.

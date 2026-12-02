@@ -16,15 +16,17 @@ assert.equal(present.orderNumberLabel('№ 42'), '№42');
 assert.match(present.orderPickupLabel({ pickup_at: '2026-10-29T05:00:00Z' }), /12:00/);
 console.log('PASS: truthful status headlines, missing number/money and raw-vs-history bonus arithmetic');
 
+let stateOverrides = [];
 const React = {
   createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), Fragment: 'Fragment',
-  memo: value => value, useState: value => [typeof value === 'function' ? value() : value, () => {}],
+  memo: value => value, useState: value => [stateOverrides.length ? stateOverrides.shift() : typeof value === 'function' ? value() : value, () => {}],
   useRef: value => ({ current: value }), useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {},
 };
-const native = Object.fromEntries(['View', 'Text', 'TouchableOpacity', 'FlatList', 'ScrollView', 'Pressable', 'ActivityIndicator'].map(name => [name, name]));
+const native = Object.fromEntries(['View', 'Text', 'TextInput', 'TouchableOpacity', 'FlatList', 'ScrollView', 'Pressable', 'ActivityIndicator'].map(name => [name, name]));
 native.useWindowDimensions = () => ({ width: 420, height: 900 });
-native.StyleSheet = { create: value => value }; native.Platform = { OS: 'web' };
+native.StyleSheet = require('./load-installed-stylesheet.cjs')(); native.Platform = { OS: 'web' };
 const tokens = load('theme/tokens.js');
+const { collapseSizeVariants } = load('lib/catalogService.js', { './supabaseClient': {} });
 const shared = {
   react: React, 'react-native': native, 'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
   '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-haptics': {}, '../theme/tokens': tokens,
@@ -41,9 +43,10 @@ function tagged(tree, type) { return nodes(tree).find(node => node.type === type
 function text(tree) { if (typeof tree === 'string' || typeof tree === 'number') return String(tree); return (tree?.props?.children || []).flat(Infinity).map(text).join(' '); }
 const menu = loadView('screens/MenuScreen.js', {
   ...shared, '../components/QuickProductCard': 'ProductCard', '../components/EmptyState': 'EmptyState',
+  'expo-blur': { BlurView: 'BlurView' }, 'expo-glass-effect': { GlassView: 'GlassView' }, 'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
   '../lib/menuVisibility': load('lib/menuVisibility.js', {}, { URL }),
   '../components/ScreenHeader': 'ScreenHeader', '../components/Chip': 'Chip', '../components/PrimaryButton': 'PrimaryButton',
-  '../lib/catalogService': { buildCategoryList: products => [...new Set(products.map(product => product.menuCategory))], buildSubcategoryList: (products, category) => [...new Set(products.filter(product => product.menuCategory === category).map(product => product.menuSubcategory))], collapseSizeVariants: products => products },
+  '../lib/catalogService': { buildCategoryList: products => [...new Set(products.map(product => product.menuCategory))], buildSubcategoryList: (products, category) => [...new Set(products.filter(product => product.menuCategory === category).map(product => product.menuSubcategory))], collapseSizeVariants },
 });
 let retries = 0;
 const props = { navigation: {}, tabBarHeight: 54, onRetryCatalog: () => { retries++; } };
@@ -63,6 +66,30 @@ assert.match(text(tree), /Показаны ранее загруженные п�
 const retry = nodes(tree).find(node => node.props?.accessibilityLabel === 'Повторить обновление меню');
 retry.props.onPress(); assert.equal(retries, 2);
 console.log('PASS: real menu component skeleton/empty/error distinctions, cached rows and explicit retry action');
+
+stateOverrides = ['all', {}, 0, true, '  клён  '];
+const photo = { uri: 'https://example.com/photo.jpg' };
+const candidate = { id: 'one', name: 'Раф Клен', menuCategory: 'Напитки', menuSubcategory: 'Кофе' };
+tree = menu({ ...props, products: [
+  { ...candidate, image: photo },
+  { ...candidate, id: 'large', name: 'Раф Клен 500 мл', displayName: 'Раф Клен', sizeLabel: '500 мл', image: photo },
+  { ...candidate, id: 'no-photo' },
+  { ...candidate, id: 'placeholder', image: { uri: 'https://api.sbis.ru/img/' } },
+  { ...candidate, id: 'unavailable', image: photo, isAvailable: false },
+  { ...candidate, id: 'other', name: 'Латте', image: photo },
+] });
+assert.equal(tagged(tree, 'TextInput').props.value, '  клён  ');
+const results = nodes(tree).filter(node => node.type === 'FlatList').at(-1);
+assert.deepEqual(Array.from(results.props.data, row => row.items[0].id), ['one']);
+assert.equal(results.props.contentInsetAdjustmentBehavior, 'never');
+assert.equal(results.props.automaticallyAdjustContentInsets, false);
+assert.equal(results.props.contentContainerStyle.paddingTop ?? 0, 0);
+assert.equal(results.props.style.flex, 1);
+assert.equal(results.props.style.position, undefined);
+const coveredMenu = nodes(tree).find(node => node.props?.accessibilityElementsHidden === true && node.props.pointerEvents === 'none');
+assert.equal(coveredMenu.props.style.position, 'absolute', 'the hidden menu stays outside the search layout with the installed native StyleSheet API');
+for (const edge of ['top', 'bottom', 'left', 'right']) assert.equal(coveredMenu.props.style[edge], 0);
+console.log('PASS: menu search normalizes Russian names and excludes items without photos, placeholders and unavailable items');
 
 let statusValue;
 const statusView = loadView('screens/OrderSuccessScreen.js', {

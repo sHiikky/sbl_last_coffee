@@ -264,7 +264,7 @@ export default function CartScreen({
   };
 
   // Оформление заказа теперь — один атомарный серверный вызов (Postgres RPC
-  // create_order, см. supabase/migrations/20260911120000_atomic_order_creation.sql)
+  // create_order, см. backend/migrations/20260911120000_atomic_order_creation.sql)
   // вместо двух последовательных insert с ручным rollback через DELETE.
   // Цену и total больше не считает и не отправляет клиент — сервер сам берёт
   // актуальную цену каждой позиции из products и сам считает subtotal/

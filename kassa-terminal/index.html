@@ -131,6 +131,10 @@
           <label>Цена, ₽<input id="catalogPrice" inputmode="decimal" placeholder="350" required></label>
           <label>Источник цены<select id="catalogPriceMode"><option value="manual">Задать вручную</option><option value="sbis">Использовать цену СБИС</option></select></label>
           <p id="catalogPriceHint" class="catalog-hint catalog-wide"></p>
+          <div class="catalog-wide">
+            <button type="button" id="catalogAddVolume" class="btn-ghost btn-sm hidden">Добавить объём</button>
+            <p id="catalogVolumeHint" class="catalog-hint hidden"></p>
+          </div>
         </div></fieldset>
         <fieldset><legend>Фотография</legend>
           <div class="catalog-image"><img id="catalogPreview" alt="Фото товара" class="hidden"></div>
@@ -277,7 +281,7 @@
 <script src="photo-composer.js?v=20261126"></script>
 <script src="content-admin.js?v=20261126"></script>
 <script src="product-badge.js?v=20261125"></script>
-<script src="catalog-admin.js?v=20261126"></script>
+<script src="catalog-admin.js?v=20261201"></script>
 <script src="promo-admin.js?v=20261123b"></script>
 <script src="ui-controls.js?v=20261123b"></script>
 <script>

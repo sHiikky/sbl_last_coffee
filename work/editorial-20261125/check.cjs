@@ -31,7 +31,7 @@ const db={rpc:async()=>({data:registered}),from:()=>{
   single:async()=>({data:{id}}),then(resolve){resolve(updating?{}:{data:quota?Array.from({length:5},()=>({created_at:'2000-01-01'})):[],count:quota?5:0})}};
  return chain;
 }};
-const source=fs.readFileSync(path.join(root,'supabase/functions/start-waitcall/index.ts'),'utf8');
+const source=fs.readFileSync(path.join(root,'backend/functions/start-waitcall/index.ts'),'utf8');
 const compiled=babel.transformSync(source,{filename:'index.ts',babelrc:false,configFile:false,
  presets:[['@babel/preset-typescript',{allowDeclareFields:true}]],plugins:['@babel/plugin-transform-modules-commonjs']}).code;
 vm.runInNewContext(compiled,{exports:{},require:()=>({admin:()=>db,callerUser:async()=>({id}),cors:{},json:(body,status=200)=>Response.json(body,{status})}),

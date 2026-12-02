@@ -40,6 +40,16 @@
     return 'Не удалось завершить действие. Проверьте связь. Если ответ на сохранение потерялся, повторите сохранение той же формы: второй товар не создастся.';
   }
   function splitTitle(value){var s=String(value||'').trim(),m=s.match(/[\s,(]*(\d+[.,]?\d*\s?(?:мл|л|г|гр|кг))\.?\)?\s*$/i);return m?{name:s.slice(0,m.index).trim()||s,size:m[1]}:{name:s,size:''};}
+  function drinkVolume(value){
+    var match=String(value||'').trim().match(/^(\d+(?:[.,]\d+)?)\s*(мл|л)?$/i);
+    if(!match)return null;
+    var milliliters=Number(match[1].replace(',','.'))*(match[2]?.toLowerCase()==='л'?1000:1);
+    return Number.isSafeInteger(milliliters)&&milliliters>0?milliliters:null;
+  }
+  function drinkDetails(row){
+    var content=row.app_content;
+    return content?{name:content.name,size:content.size_label}:splitTitle(row.display_name||row.name);
+  }
   function create(options){
     var doc=options.document||document,el=function(id){return doc.getElementById(id);},panel=el('catalogPanel');
     var rows=[],current=null,selected=new Set(),edited=new Set(),dirty=false,busy=false,generation=0;
@@ -49,9 +59,16 @@
     function valid(stamp,session){return active()&&stamp===generation&&session===options.getSession();}
     function message(s,error){el('catalogStatus').textContent=s||'';el('catalogStatus').classList.toggle('catalog-error',!!error);}
     function discard(){return !dirty||confirm('Есть несохранённые изменения товара. Открыть другую позицию и потерять их?');}
-    function mark(){dirty=true;el('catalogDirty').textContent='Есть несохранённые изменения';el('catalogDirty').classList.add('is-dirty');}
+    function mark(){dirty=true;el('catalogAddVolume').disabled=true;el('catalogDirty').textContent='Есть несохранённые изменения';el('catalogDirty').classList.add('is-dirty');}
     function constraints(){
-      el('catalogIsModifier').disabled=busy||!!(current&&current.catalog_version);
+      var isDrink=!!current&&!el('catalogIsModifier').checked&&el('catalogCategory').value.trim()==='Напитки';
+      var canAddVolume=isDrink&&!!current.catalog_version;
+      el('catalogAddVolume').classList.toggle('hidden',!canAddVolume);
+      el('catalogAddVolume').disabled=busy||!canAddVolume||dirty;
+      el('catalogVolumeHint').classList.toggle('hidden',!isDrink||!!current.newSizeVariant);
+      el('catalogVolumeHint').textContent=canAddVolume?'У каждого объёма своя цена. Объёмы одного напитка гость увидит внутри карточки.':'Укажите объём напитка, например 300 мл. После сохранения можно добавить другие объёмы.';
+      ['Name','Category','Subcategory'].forEach(function(field){el('catalog'+field).disabled=busy||!!current?.newSizeVariant;});
+      el('catalogIsModifier').disabled=busy||!!(current?.catalog_version||current?.newSizeVariant);
       var manualOnly=!current||current.sbis_id==null;el('catalogPriceMode').querySelector('option[value="sbis"]').disabled=manualOnly;
       if(manualOnly)el('catalogPriceMode').value='manual';var auto=el('catalogPriceMode').value==='sbis';el('catalogPrice').disabled=busy||auto;
       el('catalogPriceHint').textContent=auto?'Цена обновляется из СБИС. Фото, описание и настройки приложения сохраняются.':'Ручная цена сохранится при обновлении каталога СБИС.';
@@ -77,7 +94,7 @@
       rows.filter(function(r){return (el('catalogShowModifiers').checked||!r.is_modifier)&&[r.name,r.display_name,r.menu_category,r.menu_subcategory].join(' ').toLocaleLowerCase('ru').includes(term);}).forEach(function(r){
         var b=node('button','catalog-row');b.type='button';b.dataset.catalogOpen=r.id;b.setAttribute('aria-pressed',String(!!current&&current.id===r.id));b.disabled=busy;
         var url;try{url=photoUrl(r.image_override_url||r.image_url);}catch(_){}if(url){var img=node('img');img.src=url;img.alt='';img.loading='lazy';img.addEventListener('error',function(){img.classList.add('hidden');});b.appendChild(img);}
-        var info=node('span');info.appendChild(node('strong','',r.app_content&&r.app_content.name||r.display_name||r.name));info.appendChild(node('small','',Number(r.price).toLocaleString('ru-RU')+' ₽ · '+(r.is_modifier?'Добавка':r.is_visible?'В меню':'Скрыт')+(r.is_available===false?' · стоп-лист':'')));b.appendChild(info);
+        var details=drinkDetails(r),info=node('span');info.appendChild(node('strong','',details.name||r.name));info.appendChild(node('small','',(details.size?details.size+' · ':'')+Number(r.price).toLocaleString('ru-RU')+' ₽ · '+(r.is_modifier?'Добавка':r.is_visible?'В меню':'Скрыт')+(r.is_available===false?' · стоп-лист':'')));b.appendChild(info);
         b.addEventListener('click',function(){if(!busy&&discard())select(r);});list.appendChild(b);
       });if(!list.childNodes.length)list.appendChild(node('p','catalog-hint','Товары не найдены.'));
       var cats=new Set(['Напитки','Еда','Десерты','Магазин']),subs=new Set();rows.forEach(function(r){if(r.menu_category)cats.add(r.menu_category);if(r.menu_subcategory)subs.add(r.menu_subcategory);});
@@ -92,6 +109,18 @@
       el('catalogDirty').textContent=row.catalog_version?'Изменения сохранены':'Позиция пока только в форме';el('catalogDirty').classList.toggle('is-dirty',!row.catalog_version);el('catalogFile').value='';el('catalogUploadStatus').textContent='';edited=new Set();dirty=false;renderList();renderModifiers();preview();setBusy(false);
     }
     function newProduct(){if(busy||!discard())return;var crypto=options.crypto||window.crypto;if(!crypto||!crypto.randomUUID){message('Откройте панель через HTTPS или localhost.',true);return;}select({id:crypto.randomUUID(),catalog_version:0,price:'',sbis_id:null,is_available:true,allowed_modifier_ids:[]});message('Заполните карточку. До сохранения товар не появится в приложении.');}
+    function newVolume(){
+      if(!active()||el('catalogAddVolume').disabled)return;
+      var crypto=options.crypto||window.crypto;
+      if(!crypto?.randomUUID){message('Откройте панель через HTTPS или localhost.',true);return;}
+      var content=current.app_content||{},details=drinkDetails(current);
+      var perUnit=content.nutrition_basis==='100ml'||content.nutrition_basis==='100g';
+      select({...current,id:crypto.randomUUID(),catalog_version:0,sbis_id:null,price:'',is_visible:false,is_available:true,
+        newSizeVariant:true,app_content:{...content,name:details.name,size_label:'',nutrition:perUnit?content.nutrition:null}});
+      if(perUnit)el('catalogNutritionBasis').value=content.nutrition_basis;
+      el('catalogEditing').textContent='Новый объём напитка';
+      message('Укажите объём в миллилитрах и цену, затем сохраните позицию.');
+    }
     function values(){var c=current.app_content||{};return {name:el('catalogName').value,menu_category:el('catalogCategory').value,menu_subcategory:el('catalogSubcategory').value,size_label:el('catalogSize').value,price:el('catalogPrice').value,price_mode:el('catalogPriceMode').value,image_url:el('catalogImage').value,description:!edited.has('catalogDescription')&&current.catalog_version&&c.description==null&&!current.description?null:el('catalogDescription').value,ingredients:el('catalogIngredients').value,allergens:el('catalogAllergens').value,nutrition_basis:el('catalogNutritionBasis').value,nutrition:el('catalogNutritionInherit').checked?null:{calories:el('catalogCalories').value,protein:el('catalogProtein').value,fat:el('catalogFat').value,carbs:el('catalogCarbs').value},allowed_modifier_ids:el('catalogAllAdditions').checked?null:Array.from(selected),is_modifier:el('catalogIsModifier').checked,is_available:el('catalogAvailable').checked,is_quick_pick:el('catalogQuickPick').checked,badge:el('catalogBadge').value,badge_style:el('catalogBadgeStyle').value,sort_order:el('catalogSort').value};}
     async function refresh(){
       if(!active()||busy)return false;var stamp=++generation,session=options.getSession();setBusy(true);message('Загружаем товары…');
@@ -99,7 +128,20 @@
       catch(e){if(valid(stamp,session))message(errorText(e),true);return false;}finally{if(valid(stamp,session))setBusy(false);}
     }
     async function save(visible){
-      if(!active()||busy||!current)return false;var data;try{data=payload(values(),visible);}catch(e){message(e.message,true);return false;}if(!visible&&current.is_visible&&!confirm('Скрыть товар из меню приложения? История заказов сохранится.'))return false;
+      if(!active()||busy||!current)return false;
+      var data;
+      try{
+        var form=values(),volume=!form.is_modifier&&form.menu_category.trim()==='Напитки'?drinkVolume(form.size_label):null;
+        if(current.newSizeVariant&&!volume)throw Error('Укажите объём в миллилитрах, например 350 мл.');
+        if(volume)form.size_label=volume+' мл';
+        data=payload(form,visible);
+        if(current.newSizeVariant&&rows.some(function(row){
+          var details=drinkDetails(row);
+          return row.id!==current.id&&!row.is_modifier&&row.menu_category===data.menu_category&&(row.menu_subcategory||'')===data.menu_subcategory&&
+            details.name===data.name&&drinkVolume(details.size)===volume;
+        }))throw Error('У этого напитка уже есть такой объём. Выберите его в списке товаров.');
+      }catch(e){message(e.message,true);return false;}
+      if(!visible&&current.is_visible&&!confirm('Скрыть товар из меню приложения? История заказов сохранится.'))return false;
       var stamp=++generation,session=options.getSession(),id=current.id,version=current.catalog_version||0;setBusy(true);message('Сохраняем товар…');
       try{var r=await options.getDb().rpc('staff_save_catalog_product',{p_id:id,p_expected_version:version,p_payload:data});if(!valid(stamp,session))return false;if(r.error)throw r.error;if(!r.data||r.data.id!==id||!Number.isInteger(r.data.catalog_version))throw Error('Malformed save response');
         var i=rows.findIndex(function(r){return r.id===id;});if(i<0)rows.unshift(r.data);else rows[i]=r.data;select(r.data);message(data.is_modifier?'Добавка сохранена. Выберите её в разрешённых добавках нужных товаров.':visible?'Товар показан в меню. Приложение обновит каталог при открытии или в течение 30 секунд.':'Товар сохранён скрытым. Гости его не видят.');return true;}
@@ -123,6 +165,7 @@
     function reset(){generation++;rows=[];current=null;selected=new Set();edited=new Set();dirty=false;busy=false;panel.classList.add('hidden');fields.forEach(function(id){if(el(id).type==='checkbox')el(id).checked=false;else el(id).value='';});el('catalogRows').replaceChildren();el('catalogModifiers').replaceChildren();el('catalogFile').value='';el('catalogUploadStatus').textContent='';el('catalogEditing').textContent='Новый товар';el('catalogSource').textContent='';el('catalogDirty').textContent='';message('');preview();setBusy(false);}
     el('catalogBtn').addEventListener('click',function(){if(!options.isActive())return;if(panel.classList.contains('hidden')){panel.classList.remove('hidden');refresh();}else if(!busy&&discard()){panel.classList.add('hidden');generation++;}});
     el('catalogRefresh').addEventListener('click',refresh);el('catalogNew').addEventListener('click',newProduct);el('catalogSaveHidden').addEventListener('click',function(){save(false);});el('catalogPublish').addEventListener('click',function(){save(true);});el('catalogSearch').addEventListener('input',renderList);el('catalogShowModifiers').addEventListener('change',renderList);
+    el('catalogAddVolume').addEventListener('click',newVolume);
     el('catalogForm').addEventListener('submit',function(e){e.preventDefault();});fields.forEach(function(id){['input','change'].forEach(function(event){el(id).addEventListener(event,function(){edited.add(id);mark();if(id==='catalogImage')preview();if(id==='catalogBadge'||id==='catalogBadgeStyle')badgePreview();if(id==='catalogPriceMode'&&el(id).value==='sbis'&&current)el('catalogPrice').value=current.sbis_price==null?current.price:current.sbis_price;constraints();});});});
     var photoInput=photos.bind({input:el('catalogFile'),zone:el('catalogPhotoDrop'),choose:el('catalogPhotoChoose'),remove:el('catalogPhotoRemove'),isDisabled:function(){return busy||!active()||!current;},onFile:upload,onError:function(text){message(text,true);},onRemove:function(){el('catalogImage').value='';edited.add('catalogImage');mark();preview();el('catalogUploadStatus').textContent='Фото убрано из формы. Сохраните карточку, чтобы применить.';}});el('catalogPreview').addEventListener('error',function(){el('catalogPreview').classList.add('hidden');message('Фото не открылось. Проверьте ссылку или загрузите файл с компьютера.',true);});
     if(typeof window!=='undefined')window.addEventListener('beforeunload',function(e){if(dirty&&options.isActive()){e.preventDefault();e.returnValue='';}});

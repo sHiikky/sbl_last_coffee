@@ -17,7 +17,7 @@ function load(file, mocks = {}) {
 }
 
 // --- migration: consent defaults, worker-only RPCs, stale-send protection ---
-const sql = read('supabase/migrations/20261110100000_push_campaigns.sql');
+const sql = read('backend/migrations/20261110100000_push_campaigns.sql');
 assert.match(sql, /promotions boolean NOT NULL DEFAULT false/);
 assert.match(sql, /series_reminders boolean NOT NULL DEFAULT false/);
 // The kassa goes new -> preparing directly, so "preparing" must also notify.
@@ -51,7 +51,7 @@ assert.doesNotMatch(sql, /\bnet\.http|http_post|pg_net/i);
 console.log('PASS: push migration keeps consent opt-in, service-only RPCs and no database-side HTTP');
 
 // --- worker ---
-const { createMarketingPushWorker } = load('supabase/functions/_shared/marketingPushWorker.js');
+const { createMarketingPushWorker } = load('backend/functions/_shared/marketingPushWorker.js');
 const SECRET = 'worker-secret-value';
 function makeWorld(rows, { enabled = true, expo } = {}) {
   const calls = [];
@@ -152,7 +152,7 @@ const row = (id, kind, extra = {}) => ({ id, lease_id: 'L' + id, kind, user_id: 
   const settingsScreen = read('screens/NotificationSettingsScreen.js');
   assert.match(settingsScreen, /const \[prefs, setPrefs\] = useState\(/, 'preferences state must be declared');
   assert.match(settingsScreen, /setPrefs\(await getPushPreferences\(\)\)/, 'server preferences are loaded');
-  assert.match(read('supabase/functions/_shared/orderNotificationWorker.js'), /event_status === 'preparing'/);
+  assert.match(read('backend/functions/_shared/orderNotificationWorker.js'), /event_status === 'preparing'/);
   const prompt = read('components/NotificationPrompt.js');
   assert.ok(prompt.indexOf('enableOrderNotifications()') < prompt.indexOf('setPushPreferences('), 'categories are saved only after the system permission is granted');
   assert.match(prompt, /Не сейчас/);

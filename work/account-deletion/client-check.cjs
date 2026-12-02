@@ -60,7 +60,7 @@ function client({ invokeResult = { data: { ok: true }, error: null } } = {}) {
   assert.equal(app.ios.supportsTablet, false, 'iPhone only');
   assert.equal(app.ios.config.usesNonExemptEncryption, false);
   assert.ok(app.ios.privacyManifests.NSPrivacyAccessedAPITypes.length >= 4, 'required-reason APIs declared');
-  const startWaitcall = read('supabase/functions/start-waitcall/index.ts');
+  const startWaitcall = read('backend/functions/start-waitcall/index.ts');
   assert.match(startWaitcall, /REVIEW_DEMO_PHONE/);
   assert.match(startWaitcall, /verified: true/);
   console.log('PASS: iOS — sign-in by call only, iPhone only, privacy manifest, export compliance; review demo phone gated by a secret');

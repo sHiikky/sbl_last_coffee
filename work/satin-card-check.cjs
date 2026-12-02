@@ -8,8 +8,10 @@ const React = {
 };
 const timers = new Map(), animations = [], listeners = new Set();
 const AppState = { currentState: 'active', addEventListener(event, callback) { assert.equal(event, 'change'); listeners.add(callback); return { remove: () => listeners.delete(callback) }; } };
+let fontScale = 1;
 const native = {
   View: 'View', Text: 'Text', TouchableOpacity: 'Touch',
+  useWindowDimensions: () => ({ width: 420, fontScale }),
   StyleSheet: require('./load-installed-stylesheet.cjs')(),
   AppState, Easing: { inOut: value => value, cubic: 'cubic' },
   Animated: {
@@ -47,7 +49,7 @@ assert.ok(text(view).some(value => compact(value) === '1280'), 'Balance comes fr
 assert.ok(text(view).some(value => compact(value) === '8720₽до3уровня'));
 const value = elements.find(node => node.type === 'Text' && compact(node.props.children[0]) === '1280');
 assert.equal(flatStyle(value.props.style).fontWeight, '900'); assert.equal(flatStyle(value.props.style).fontSize, 67);
-const rate = elements.find(node => node.type === 'Text' && node.props.children[0] === 10); assert.ok(rate, 'Cashback uses the real rate');
+assert.ok(elements.some(node => node.props.accessibilityLabel === '10% кэшбэк'), 'Cashback uses the real rate');
 const logo = elements.find(node => node.type === 'BrandLogo'); assert.equal(logo.props.width, 90); assert.equal(logo.props.variant, 'mark'); assert.equal(logo.props.tone, 'dark');
 const track = elements.find(node => node.props.accessibilityRole === 'progressbar');
 assert.equal(track.props.accessibilityValue.now, 13); assert.equal(flatStyle(track.props.children[1].props.style).width, '12.8%');
@@ -55,8 +57,18 @@ const button = elements.find(node => node.type === 'Touch'); assert.ok(flatStyle
 assert.equal(elements.find(node => node.type === 'Sheen').props.enabled, true);
 focused = false; assert.equal(nodes(card.render()).find(node => node.type === 'Sheen').props.enabled, false, 'Hidden navigation route disables the sheen');
 card.props = { bonuses: 0, rate: 0.05, level: 1, toNextLevel: 10000, progress: 0 };
-const zeroTrack = nodes(card.render()).find(node => node.props.accessibilityRole === 'progressbar');
+const zeroView = card.render();
+const zero = nodes(zeroView).find(node => node.type === 'Text' && node.props.children[0] === '0');
+assert.equal(flatStyle(zero.props.style).lineHeight, undefined, 'The branded typeface uses its own line metrics');
+const zeroTrack = nodes(zeroView).find(node => node.props.accessibilityRole === 'progressbar');
 assert.equal(flatStyle(zeroTrack.props.children[1].props.style).width, '0%'); assert.equal(flatStyle(zeroTrack.props.children[0].props.style).opacity, 0.28, 'Zero progress has only the muted decorative track');
+fontScale = 1.6;
+card.props = { ...card.props, bonuses: 12345678.9 };
+zeroView.props.onLayout({ nativeEvent: { layout: { width: 278, height: 247 } } });
+const longBalance = nodes(card.render()).find(node => node.type === 'Text' && compact(node.props.children[0]) === '12345678,9');
+assert.ok(flatStyle(longBalance.props.style).fontSize < 30);
+assert.equal(longBalance.props.numberOfLines, 1);
+fontScale = 1;
 for (const [progress, expected] of [[-1, 0], [2, 100], [NaN, 0]]) {
   card.props = { ...card.props, progress }; const current = nodes(card.render()).find(node => node.props.accessibilityRole === 'progressbar');
   assert.equal(current.props.accessibilityValue.now, expected); assert.equal(flatStyle(current.props.children[1].props.style).width, `${expected}%`);

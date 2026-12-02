@@ -57,6 +57,19 @@ const values={name:'Латте',menu_category:'Напитки',menu_subcategory:
  assert.equal(h.el('catalogRows').children[0].children.at(-1).children[0].textContent,'<img src=x onerror=alert(1)>','title is text, never HTML');
  console.log('PASS: actual editor draft/create/publish uses stable UUID, validated RPC and literal preview/list text');
 
+ const sizes=harness();await sizes.el('catalogBtn').fire('click');
+ sizes.el('catalogName').value='Латте';sizes.el('catalogPrice').value='250';sizes.el('catalogSize').value='250 мл';sizes.el('catalogImage').value=values.image_url;
+ assert(await sizes.controller.save(true));
+ const base=sizes.state.rows[0];await sizes.el('catalogAddVolume').fire('click');
+ assert.equal(sizes.el('catalogName').value,'Латте');assert.equal(sizes.el('catalogName').disabled,true);
+ assert.equal(sizes.el('catalogPrice').value,'');assert.equal(sizes.el('catalogImage').value,values.image_url);
+ sizes.el('catalogPrice').value='340';sizes.el('catalogSize').value='0,25 л';
+ assert.equal(await sizes.controller.save(true),false);assert.match(sizes.el('catalogStatus').textContent,/уже есть такой объём/);
+ sizes.el('catalogSize').value='350';assert(await sizes.controller.save(true));
+ const variant=sizes.state.rows[0];assert.notEqual(variant.id,base.id);
+ assert.equal(variant.app_content.size_label,'350 мл');assert.equal(variant.price,340);
+ console.log('PASS: saved drinks add a distinct priced size with shared photo and duplicate volume checking');
+
  const pending=deferred();h.state.plans.push(pending);h.el('catalogName').value='Keep my edit';await h.el('catalogName').fire('input');
  const save=h.controller.save(true);await flush();assert.equal(await h.controller.save(true),false,'double save blocked');pending.resolve({error:{message:'CATALOG_CONFLICT'}});assert.equal(await save,false);assert.equal(h.el('catalogName').value,'Keep my edit');assert.match(h.el('catalogStatus').textContent,/другим сотрудником/);
  const late=deferred();h.state.plans.push(late);const lateSave=h.controller.save(true);await flush();h.logout();late.resolve({data:{id:first.args.p_id,catalog_version:3,name:'OLD STAFF DATA'}});await lateSave;

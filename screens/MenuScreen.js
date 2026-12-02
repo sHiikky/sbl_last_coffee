@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, TouchableOpacity, FlatList, ScrollView, Pressable, useWindowDimensions, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, FlatList, ScrollView, Pressable, TextInput, Keyboard, Platform, useWindowDimensions, StyleSheet } from 'react-native';
 import Text from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { LinearGradient } from 'expo-linear-gradient';
 import QuickProductCard from '../components/QuickProductCard';
 import EmptyState from '../components/EmptyState';
 import ScreenHeader from '../components/ScreenHeader';
@@ -11,7 +14,7 @@ import PrimaryButton from '../components/PrimaryButton';
 import { colors, spacing, radius, getHorizontalPadding } from '../theme/tokens';
 import { cartKey } from '../data/products';
 import { buildCategoryList, buildSubcategoryList, collapseSizeVariants } from '../lib/catalogService';
-import { resolveSubcategoryFilter } from '../lib/menuVisibility';
+import { resolveSubcategoryFilter, selectMenuProducts } from '../lib/menuVisibility';
 
 // ─────────────────────────────────────────────────────────────────────────
 // АРХИТЕКТУРА SCROLL NAVIGATION
@@ -73,6 +76,8 @@ const EST_SUBHEADER_H = 34;
 const EST_EMPTY_ROW_H = 60;
 
 const keyExtractorRow = (item) => item.key;
+const normalizeSearch = (value = '') => value.trim().toLowerCase().replace(/ё/g, 'е');
+const nativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
 
 // Строка под-категорий внутри одного раздела — второй, менее выразительный
 // уровень навигации. Фильтрует только товары текущего раздела.
@@ -102,6 +107,8 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
   const [activeCategory, setActiveCategory] = useState('all');
   const [subFilters, setSubFilters] = useState({});
   const [viewportHeight, setViewportHeight] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const hPad = getHorizontalPadding(width);
@@ -109,6 +116,43 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
   const cardWidth = (width - hPad * 2 - columnGap) / 2;
 
   const mainListRef = useRef(null);
+  const searchListRef = useRef(null);
+  const searchOffsetRef = useRef(0);
+  const normalizedQuery = normalizeSearch(searchQuery);
+  const searchCatalog = useMemo(() => selectMenuProducts(products).map(product => ({
+    product,
+    displayName: normalizeSearch(product.displayName || product.name || ''),
+    fullName: normalizeSearch(product.name || ''),
+  })), [products]);
+
+  const searchRows = useMemo(() => {
+    if (!normalizedQuery) return [];
+    const matches = collapseSizeVariants(searchCatalog
+      .filter(({ displayName, fullName }) => displayName.includes(normalizedQuery) || fullName.includes(normalizedQuery))
+      .map(({ product }) => product));
+    const rows = [];
+    for (let index = 0; index < matches.length; index += 2) {
+      rows.push({ key: `search-${matches[index].id}`, items: matches.slice(index, index + 2) });
+    }
+    return rows;
+  }, [normalizedQuery, searchCatalog]);
+
+  const toggleSearch = () => {
+    if (searchOpen) {
+      Keyboard.dismiss();
+      searchOffsetRef.current = 0;
+      setSearchQuery('');
+    }
+    setSearchOpen(!searchOpen);
+  };
+
+  const changeSearchQuery = (query) => {
+    if (searchOffsetRef.current > 0) {
+      searchListRef.current?.scrollToOffset({ offset: 0, animated: false });
+      searchOffsetRef.current = 0;
+    }
+    setSearchQuery(query);
+  };
 
   // ── Навигационная state machine: только refs, никакого React state на
   // каждый scroll-кадр (см. комментарий вверху файла). ────────────────────
@@ -488,8 +532,40 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={{ paddingTop: insets.top }}>
-        <ScreenHeader title="Меню" />
+      <View style={[styles.header, { paddingTop: insets.top, paddingBottom: searchOpen ? 0 : spacing.sm }]}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <BlurView tint="light" intensity={20} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={['rgba(239,240,237,0)', colors.background]}
+            start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill}
+          />
+        </View>
+        <ScreenHeader title="Меню" action={
+          <Pressable accessibilityRole="button" accessibilityLabel={searchOpen ? 'Закрыть поиск' : 'Поиск по меню'} onPress={toggleSearch} style={({ pressed }) => [styles.searchButton, pressed && !nativeGlass && styles.searchButtonPressed]}>
+            {nativeGlass ? (
+              <GlassView colorScheme="light" isInteractive style={styles.searchGlass}>
+                <Ionicons name={searchOpen ? 'close' : 'search'} size={21} color={colors.textPrimary} />
+              </GlassView>
+            ) : (
+              <View style={[styles.searchGlass, styles.searchFallback]}>
+                <Ionicons name={searchOpen ? 'close' : 'search'} size={21} color={colors.textPrimary} />
+              </View>
+            )}
+          </Pressable>
+        } />
+        {searchOpen && (
+          <TextInput
+            autoFocus
+            accessibilityLabel="Название товара"
+            placeholder="Найти товар"
+            placeholderTextColor={colors.textSecondary}
+            autoCorrect={false}
+            returnKeyType="search"
+            value={searchQuery}
+            onChangeText={changeSearchQuery}
+            style={[styles.searchInput, { marginHorizontal: hPad }]}
+          />
+        )}
       </View>
 
       {!!catalogError && products.length > 0 && <View style={[styles.staleNotice, { marginHorizontal: hPad }]} accessibilityLiveRegion="polite">
@@ -498,35 +574,77 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
         {!!onRetryCatalog && <Pressable style={styles.retryButton} onPress={onRetryCatalog} disabled={catalogLoading} accessibilityRole="button" accessibilityLabel="Повторить обновление меню" accessibilityState={{ disabled: catalogLoading }}><Text style={styles.retryText}>{catalogLoading ? 'Обновляем…' : 'Повторить'}</Text></Pressable>}
       </View>}
 
-      <FlatList
-        ref={mainListRef}
-        data={listData}
-        keyExtractor={keyExtractorRow}
-        renderItem={renderItem}
-        viewabilityConfig={viewabilityConfigRef.current}
-        onViewableItemsChanged={onViewableItemsChangedRef.current}
-        onScroll={onScroll}
-        onScrollBeginDrag={onScrollBeginDrag}
-        onMomentumScrollEnd={onMomentumScrollEnd}
-        onLayout={onFlatListLayout}
-        scrollEventThrottle={16}
-        decelerationRate={0.98}
-        overScrollMode="never"
-        contentContainerStyle={contentContainerStyle}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        onScrollToIndexFailed={onScrollToIndexFailed}
-        initialNumToRender={8}
-        maxToRenderPerBatch={8}
-        windowSize={7}
-        updateCellsBatchingPeriod={40}
-        ListEmptyComponent={listEmptyComponent}
-      />
+      <View style={styles.listRegion}>
+        <View
+          style={searchOpen ? styles.coveredList : styles.menuList}
+          pointerEvents={searchOpen ? 'none' : 'auto'}
+          accessibilityElementsHidden={searchOpen}
+          importantForAccessibility={searchOpen ? 'no-hide-descendants' : 'auto'}
+        >
+          <FlatList
+            ref={mainListRef}
+            data={listData}
+            keyExtractor={keyExtractorRow}
+            renderItem={renderItem}
+            viewabilityConfig={viewabilityConfigRef.current}
+            onViewableItemsChanged={onViewableItemsChangedRef.current}
+            onScroll={onScroll}
+            onScrollBeginDrag={onScrollBeginDrag}
+            onMomentumScrollEnd={onMomentumScrollEnd}
+            onLayout={onFlatListLayout}
+            scrollEventThrottle={16}
+            decelerationRate={0.98}
+            overScrollMode="never"
+            contentContainerStyle={contentContainerStyle}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            onScrollToIndexFailed={onScrollToIndexFailed}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            updateCellsBatchingPeriod={40}
+            ListEmptyComponent={listEmptyComponent}
+          />
+        </View>
+        {searchOpen && (normalizedQuery || !products.length) ? (
+          <FlatList
+            key={products.length ? 'search-ready' : 'search-empty-catalog'}
+            ref={searchListRef}
+            style={styles.menuList}
+            data={searchRows}
+            keyExtractor={keyExtractorRow}
+            renderItem={renderItem}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onScroll={event => { searchOffsetRef.current = event.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            automaticallyAdjustContentInsets={false}
+            contentInsetAdjustmentBehavior="never"
+            contentContainerStyle={{ paddingBottom: tabBarHeight + spacing.xl }}
+            initialNumToRender={4}
+            updateCellsBatchingPeriod={16}
+            ListEmptyComponent={!products.length ? listEmptyComponent : (
+              <View style={{ paddingHorizontal: hPad, paddingTop: spacing.xl }}>
+                <EmptyState icon="search-outline" title="Ничего не нашли" subtitle="Попробуйте другое название" />
+              </View>
+            )}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  header: { backgroundColor: colors.background, overflow: 'hidden' },
+  listRegion: { flex: 1, overflow: 'hidden' },
+  menuList: { flex: 1 },
+  coveredList: { ...StyleSheet.absoluteFill, ...(Platform.OS === 'web' ? { visibility: 'hidden' } : { opacity: 0 }) },
+  searchButton: { width: 44, height: 44, borderRadius: 22 },
+  searchButtonPressed: { opacity: 0.7 },
+  searchGlass: { flex: 1, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  searchFallback: { backgroundColor: 'rgba(255,255,255,0.68)', borderColor: 'rgba(27,28,30,0.08)', borderWidth: 1 },
+  searchInput: { minHeight: 44, marginTop: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.medium, backgroundColor: colors.surfaceElevated, color: colors.textPrimary, fontSize: 16 },
   loadingText: { fontSize: 13, color: colors.textSecondary, marginBottom: spacing.md },
   skeletonCard: { borderRadius: radius.large, backgroundColor: colors.surfaceElevated, padding: spacing.md },
   skeletonPhoto: { aspectRatio: 1, backgroundColor: colors.skeleton, borderRadius: radius.medium, marginBottom: spacing.md },

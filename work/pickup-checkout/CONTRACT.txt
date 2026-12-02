@@ -1,6 +1,6 @@
 SBL PICKUP CHECKOUT V2 - LOCAL CANDIDATE
 
-Migration: supabase/migrations/20261029100000_pickup_checkout.sql
+Migration: backend/migrations/20261029100000_pickup_checkout.sql
 This file was not applied to Supabase. Deploy it together with the matching
 client/cashier changes: the old six-argument checkout loses API execution.
 
