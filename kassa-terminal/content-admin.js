@@ -5,6 +5,7 @@
   'use strict';
   var photos=typeof module==='object'&&module.exports?require('./photo-upload'):window.SblPhotoUpload;
   var composers=typeof module==='object'&&module.exports?require('./photo-composer'):window.SblPhotoComposer;
+  var productLabel=typeof module==='object'&&module.exports?require('./catalog-labels').productLabel:window.SblCatalogLabels.productLabel;
   var fieldNames = ['publicationKind','publicationTitle','publicationBody','publicationImage','publicationProduct','publicationProducts','publicationStarts','publicationEnds'];
   var labels = { draft:'Черновик', scheduled:'Запланировано', active:'На главном экране', expired:'Срок завершён', archived:'Архив' };
 
@@ -132,11 +133,11 @@
     function renderProducts(){
       var multi=el('publicationProducts'),multiChosen=Array.from(multi.options||[]).filter(function(o){return o.selected;}).map(function(o){return o.value;});
       multi.replaceChildren();
-      products.forEach(function(product){var option=node('option','',product.display_name||product.name);option.value=product.id;option.selected=multiChosen.includes(product.id);multi.appendChild(option);});
+      products.forEach(function(product){var option=node('option','',productLabel(product));option.value=product.id;option.selected=multiChosen.includes(product.id);multi.appendChild(option);});
       ((current&&current.product_ids)||[]).filter(function(id){return !products.some(function(p){return p.id===id;});}).forEach(function(id){var option=node('option','','Товар скрыт или недоступен — уберите из подборки');option.value=id;option.selected=multiChosen.includes(id);multi.appendChild(option);});
       var selectEl=el('publicationProduct'); var chosen=selectEl.value; selectEl.replaceChildren();
       var none=node('option','','Без перехода к товару'); none.value=''; selectEl.appendChild(none);
-      products.forEach(function(product){ var option=node('option','',product.display_name || product.name); option.value=product.id; selectEl.appendChild(option); });
+      products.forEach(function(product){ var option=node('option','',productLabel(product)); option.value=product.id; selectEl.appendChild(option); });
       if (current && current.product_id && !products.some(function(product){ return product.id===current.product_id; })) {
         var hidden=node('option','','Товар скрыт или недоступен — уберите связь'); hidden.value=current.product_id; selectEl.appendChild(hidden);
       }
@@ -149,7 +150,7 @@
         var db=options.getDb();
         var result=await Promise.all([
           db.rpc('staff_list_app_publications'),
-          db.from('products').select('id,name,display_name,image_override_url,image_url').eq('is_visible',true).eq('is_modifier',false).order('name')
+          db.from('products').select('id,name,display_name,app_content->>size_label,image_override_url,image_url').eq('is_visible',true).eq('is_modifier',false).order('name')
         ]);
         if (!valid(stamp,session)) return false;
         if (result[0].error) throw result[0].error;

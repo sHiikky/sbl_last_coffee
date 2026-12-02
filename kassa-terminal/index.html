@@ -8,9 +8,9 @@
 <title>Админ-панель — SBL coffee</title>
 <link rel="preload" href="fonts/Onest-600.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/login-bg.webp" as="image">
-<link rel="stylesheet" href="cashier.css?v=20261123b">
-<link rel="stylesheet" href="catalog-admin.css?v=20261125">
-<link rel="stylesheet" href="promo-admin.css?v=20261123b">
+<link rel="stylesheet" href="cashier.css?v=20261202">
+<link rel="stylesheet" href="catalog-admin.css?v=20261202">
+<link rel="stylesheet" href="promo-admin.css?v=20261202">
 <link rel="stylesheet" href="photo-upload.css?v=20261126">
 </head>
 <body>
@@ -279,10 +279,11 @@
 
 <script src="photo-upload.js?v=20261126"></script>
 <script src="photo-composer.js?v=20261126"></script>
-<script src="content-admin.js?v=20261126"></script>
+<script src="catalog-labels.js?v=20261202"></script>
+<script src="content-admin.js?v=20261202"></script>
 <script src="product-badge.js?v=20261125"></script>
 <script src="catalog-admin.js?v=20261201"></script>
-<script src="promo-admin.js?v=20261123b"></script>
+<script src="promo-admin.js?v=20261202"></script>
 <script src="ui-controls.js?v=20261123b"></script>
 <script>
 (function(){
@@ -312,7 +313,7 @@
     { key:'stop', btn:'stopListBtn', panel:'stopListPanel' }
   ];
   var ACTIVE_FILTER ='status.in.(new,accepted,preparing,ready),and(status.eq.completed,paid_at.not.is.null,manual_sale_recorded_at.is.null)';
-  var ORDER_FIELDS = 'id,order_number,status,total,bonus_redeemed,created_at,customer_name,customer_phone,pickup_point,pickup_at,comment,payment_method,paid_at,manual_sale_recorded_at,order_items(product_id,product_name,quantity,price,base_unit_price,line_key,modifiers,preparation_note)';
+  var ORDER_FIELDS = 'id,order_number,status,total,bonus_redeemed,created_at,customer_name,customer_phone,pickup_point,pickup_at,comment,payment_method,paid_at,manual_sale_recorded_at,order_items(product_id,product_name,quantity,price,base_unit_price,line_key,modifiers,preparation_note,catalog_product:products!order_items_product_id_fkey(name,display_name,app_content->>size_label))';
 
   function online(){ return navigator.onLine !== false; }
   function currentSession(value){ return boardActive && value === boardSession; }
@@ -566,7 +567,7 @@
     (order.order_items || []).forEach(function(item){
       var block = document.createElement('div'); block.className = 'item-block'; var row = document.createElement('div'); row.className = 'item-row';
       var quantity = Number(item.quantity || 0);
-      row.append(textElement('span', '', item.product_name || 'Товар'), textElement('span', 'qty', '× ' + quantity + (item.price != null ? ' · ' + formatPrice(Number(item.price) * quantity) : ''))); block.appendChild(row);
+      row.append(textElement('span', '', window.SblCatalogLabels.productLabel(item.catalog_product, item.product_name) || 'Товар'), textElement('span', 'qty', '× ' + quantity + (item.price != null ? ' · ' + formatPrice(Number(item.price) * quantity) : ''))); block.appendChild(row);
       (Array.isArray(item.modifiers) ? item.modifiers : []).forEach(function(modifier){
         var perUnit = Number(modifier.quantity || 0), totalUnits = perUnit * quantity;
         var label = '+ ' + (modifier.name || 'Добавка') + ' × ' + perUnit + ' на порцию';
@@ -640,7 +641,7 @@
       do {
         stopLoadQueued = false; var revision = stopRevision;
         try {
-          var result = await db.from('products').select('id,name,display_name,is_available,is_modifier').or('is_visible.eq.true,is_modifier.eq.true').order('name');
+          var result = await db.from('products').select('id,name,display_name,app_content->>size_label,is_available,is_modifier').or('is_visible.eq.true,is_modifier.eq.true').order('name');
           if (!currentSession(session)) return false;
           if (revision !== stopRevision || !online()) { stopLoadQueued = online(); continue; }
           if (result.error) throw result.error;
@@ -658,17 +659,17 @@
   }
   function renderStopList(){
     var rows = document.getElementById('stopListRows'); rows.replaceChildren();
-    var query = document.getElementById('stopListSearch').value.toLowerCase();
+    var query = document.getElementById('stopListSearch').value.trim().toLowerCase();
     var onlyStopped = document.getElementById('stopListOnly').checked;
     var stopped = stopProducts.filter(function(product){ return !product.is_available; }).length;
     document.getElementById('stopListCount').textContent = stopProducts.length ? (stopped ? 'В стопе: ' + stopped + ' из ' + stopProducts.length : 'Всё в продаже · ' + stopProducts.length + ' позиций') : '';
-    var visible = stopProducts.filter(function(product){ return (product.display_name || product.name).toLowerCase().includes(query) && (!onlyStopped || !product.is_available); });
+    var visible = stopProducts.filter(function(product){ return window.SblCatalogLabels.productLabel(product).toLowerCase().includes(query) && (!onlyStopped || !product.is_available); });
     if (!visible.length && stopProducts.length) rows.appendChild(textElement('p', 'panel-empty', onlyStopped && !query ? 'Сейчас ничего не в стопе.' : 'Ничего не найдено. Проверьте название.'));
     visible.forEach(function(product){
       var row = document.createElement('div'); row.className = 'stop-row' + (product.is_available ? '' : ' is-stopped');
       var info = document.createElement('div'); info.className = 'stop-info';
       var chip = textElement('span', 'state-chip', product.is_available ? 'В продаже' : 'В стопе'); chip.dataset.state = product.is_available ? 'active' : 'stopped';
-      info.append(textElement('span', 'stop-name', (product.is_modifier ? 'Добавка: ' : '') + (product.display_name || product.name)), chip);
+      info.append(textElement('span', 'stop-name', (product.is_modifier ? 'Добавка: ' : '') + window.SblCatalogLabels.productLabel(product)), chip);
       var button = textElement('button', product.is_available ? 'btn-ghost btn-danger' : 'btn btn-ready', product.is_available ? 'Поставить в стоп' : 'Вернуть в продажу');
       button.type = 'button'; button.dataset.stopAction = 'toggle'; button.dataset.productId = product.id;
       button.addEventListener('click', async function(){

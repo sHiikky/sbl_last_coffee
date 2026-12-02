@@ -58,7 +58,7 @@ function createHarness(initial = [], script = realtimeSource) {
     return Object.hasOwn(el.dataset, name);
   });
   document.head.appendChild = script => { queueMicrotask(() => script.onload?.()); return script; };
-  const window = new EventTarget(); const navigator = { onLine: true }; const timers = new Map();
+  const window = new EventTarget(); window.SblCatalogLabels = require('../kassa-terminal/catalog-labels'); const navigator = { onLine: true }; const timers = new Map();
   let nextTimer = 0, oscillators = 0, authCallback;
   const state = { orders: clone(initial), products: [{ id: 'coffee', name: 'Кофе', display_name: null, is_available: true, is_modifier: false }, { id: 'syrup', name: 'Сироп', display_name: null, is_available: true, is_visible: false, is_modifier: true }], staff: true,
     reads: 0, activeReads: 0, maxReads: 0, plans: [], rpcCalls: [], rpcPlans: [], invokes: [], channels: [], filters: [], signOuts: 0, notificationsFail: false };

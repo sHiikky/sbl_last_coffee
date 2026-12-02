@@ -1,10 +1,11 @@
 /* Раздел «Промокоды». Токены, кнопки и поля — в cashier.css (голографическое стекло). */
 .promo-layout{ display:grid; grid-template-columns:320px minmax(0,1fr); gap:var(--s5); align-items:start; }
+.promo-layout > *, .promo-editor label, .promo-editor-head > *{ min-width:0; }
 .promo-layout > aside{ position:sticky; top:calc(var(--topbar-h) + var(--s4)); }
 .promo-layout aside > .search, .promo-layout aside > select, .promo-layout aside > .dd, .promo-layout aside > .seg{ width:100%; margin-bottom:var(--s3); }
 .promo-editor fieldset{ border:0; padding:0; margin:0; min-width:0; }
 .promo-editor-head{ display:flex; justify-content:space-between; gap:var(--s3); align-items:center; margin-bottom:var(--s5); }
-.promo-editor h3{ font-size:22px; font-weight:700; letter-spacing:-.015em; }
+.promo-editor h3{ font-size:22px; font-weight:700; letter-spacing:-.015em; overflow-wrap:anywhere; }
 .promo-editor h4{ margin:var(--s6) 0 var(--s3); padding-top:var(--s5); border-top:1px solid var(--line);
   font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--cream-dim2); }
 .promo-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s4); }
@@ -24,7 +25,7 @@
 @media (hover:hover){ .promo-row:hover{ background:rgba(255,255,255,.07); } }
 .promo-row[aria-current=true]{ border-color:rgba(201,184,255,.55); background:var(--holo-soft); box-shadow:var(--glass-edge); }
 .promo-row strong{ font-family:var(--font-mono); font-size:18px; font-weight:700; letter-spacing:.04em; overflow-wrap:anywhere; }
-.promo-row span{ font-size:13px; color:var(--cream-dim); }
+.promo-row span{ font-size:13px; color:var(--cream-dim); overflow-wrap:anywhere; }
 .promo-row em{ font-size:12px; font-weight:600; color:var(--amber); font-style:normal; }
 .promo-editor label.check-row{ flex-direction:row; align-items:center; }
 .promo-enable{ padding:var(--s5) 0 var(--s2); }
@@ -46,10 +47,10 @@
 #promosCode{ text-transform:uppercase; font-family:var(--font-mono); letter-spacing:.04em; }
 @media (max-width:950px){
   .promo-layout{ grid-template-columns:260px minmax(0,1fr); gap:var(--s4); }
-  .promo-grid{ grid-template-columns:1fr; }
+  .promo-grid{ grid-template-columns:minmax(0,1fr); }
 }
 @media (max-width:650px){
-  .promo-layout{ grid-template-columns:1fr; }
+  .promo-layout{ grid-template-columns:minmax(0,1fr); }
   .promo-layout > aside{ position:static; }
   .promo-list{ max-height:300px; overflow:auto; }
 }
