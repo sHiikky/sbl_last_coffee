@@ -1,13 +1,13 @@
 import 'react-native-gesture-handler';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Pressable, Linking, Easing, AppState, Alert, Platform, useWindowDimensions } from 'react-native';
+import { View, Pressable, Linking, AppState, Alert, Platform, useWindowDimensions } from 'react-native';
 import Text, { FontReadyContext } from './components/AppText';
 import { StatusBar } from 'expo-status-bar';
 import * as NavigationBar from 'expo-navigation-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as SplashScreen from 'expo-splash-screen';
@@ -31,7 +31,7 @@ import CafeLocationScreen from './screens/CafeLocationScreen';
 import useMotionPreference from './hooks/useMotionPreference';
 import { parseProductLink } from './lib/productLinks';
 import { HomeIcon, MenuIcon, CartIcon, ProfileIcon } from './navigation/TabIcons';
-import { TAB_TRANSITION_DURATION } from './navigation/afterTabTransition';
+import SwipeTabBar from './navigation/SwipeTabBar';
 import { colors } from './theme/tokens';
 import { cartKey, getProductById } from './data/products';
 import { getAvailableRewards } from './loyalty/loyaltyService';
@@ -55,34 +55,18 @@ import {
   clearPendingCheckoutAttempt,
 } from './lib/orderService';
 
-const Tab = createBottomTabNavigator();
+const Tab = createMaterialTopTabNavigator();
 const Stack = createNativeStackNavigator();
+// Переключение вкладки не меняет пропсы экранов, поэтому они не перерисовываются
+// и не задерживают перелистывание.
+const MemoHomeScreen = React.memo(HomeScreen);
 const MemoMenuScreen = React.memo(MenuScreen);
+const MemoCartScreen = React.memo(CartScreen);
+const MemoProfileScreen = React.memo(ProfileScreen);
 if (Platform.OS !== 'web') void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const TAB_BAR_HEIGHT = 64;
 
-const tabTransition = {
-  animation: 'timing',
-  config: { duration: TAB_TRANSITION_DURATION, easing: Easing.bezier(.37, 0, .22, 1) },
-};
-
-const tabSceneInterpolator = ({ current }, distance) => ({
-  sceneStyle: {
-    opacity: current.progress.interpolate({
-      inputRange: [-1, 0, 1],
-      outputRange: [0, 1, 0],
-      extrapolate: 'clamp',
-    }),
-    transform: [{
-      translateX: current.progress.interpolate({
-        inputRange: [-1, 0, 1],
-        outputRange: [-distance, 0, distance],
-        extrapolate: 'clamp',
-      }),
-    }],
-  },
-});
 const STORAGE_KEYS = {
   cart: 'sbl_cart',
   favorites: 'sbl_favorites',
@@ -133,50 +117,22 @@ function Tabs({
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const tabSlideDistance = Math.min(width * .18, 110);
   const fontsReady = useContext(FontReadyContext);
   const { reduceMotion } = useMotionPreference();
   const cartCount = account ? Object.values(cart).reduce((sum, item) => sum + item.qty, 0) : 0;
   const tabBarHeight = TAB_BAR_HEIGHT + insets.bottom;
 
   return (
+    // Вкладки лежат рядом друг с другом и листаются нативно: пальцем и по нажатию.
     <Tab.Navigator
-      screenOptions={({ route, navigation }) => ({
-        headerShown: false,
+      tabBarPosition="bottom"
+      initialLayout={{ width }}
+      tabBar={props => <SwipeTabBar {...props} height={tabBarHeight} bottomInset={insets.bottom} fontsReady={fontsReady} />}
+      screenOptions={({ route }) => ({
         lazy: false,
-        animation: reduceMotion ? 'none' : 'shift',
+        swipeEnabled: true,
+        animationEnabled: !reduceMotion,
         sceneStyle: { backgroundColor: colors.background },
-        // The previous scene stays opaque underneath until the new one covers it.
-        sceneStyleInterpolator: state => navigation.isFocused() && !reduceMotion ? tabSceneInterpolator(state, tabSlideDistance) : {},
-        transitionSpec: reduceMotion ? undefined : tabTransition,
-        tabBarShowLabel: true,
-        tabBarActiveTintColor: colors.accent,
-        // Было слишком светлое (#B0AEA8) — на белом фоне неактивные иконки/
-        // подписи почти не читались. Взяли более контрастный нейтральный серый.
-        tabBarInactiveTintColor: colors.textSecondary,
-        tabBarStyle: {
-          height: tabBarHeight,
-          paddingTop: 4,
-          paddingBottom: Math.max(insets.bottom, 4),
-          backgroundColor: 'rgba(255,255,255,0.96)',
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: -8 },
-          shadowOpacity: 0.045,
-          shadowRadius: 18,
-          elevation: 8,
-        },
-        tabBarItemStyle: {
-          paddingVertical: 0,
-        },
-        tabBarLabelStyle: {
-          fontFamily: fontsReady ? fontFamilies[600] : undefined,
-          fontSize: 12,
-          fontWeight: fontsReady ? 'normal' : '600',
-          lineHeight: 16,
-          flexShrink: 0,
-        },
         tabBarIcon: ({ focused }) => <TabBarIcon route={route} focused={focused} cartCount={cartCount} />,
       })}
       screenListeners={({ navigation }) => ({
@@ -187,7 +143,7 @@ function Tabs({
     >
       <Tab.Screen name="HomeTab" options={{ tabBarLabel: 'Главная', title: 'Главная' }}>
         {props => (
-          <HomeScreen
+          <MemoHomeScreen
             {...props}
             account={account}
             cart={cart}
@@ -231,7 +187,7 @@ function Tabs({
 
       <Tab.Screen name="CartTab" options={{ tabBarLabel: 'Корзина', title: 'Корзина' }}>
         {props => (
-          <CartScreen
+          <MemoCartScreen
             key={getCurrentCustomerId?.() || 'guest'}
             {...props}
             cart={cart}
@@ -258,7 +214,7 @@ function Tabs({
 
       <Tab.Screen name="ProfileTab" options={{ tabBarLabel: 'Профиль', title: 'Профиль' }}>
         {props => (
-          <ProfileScreen
+          <MemoProfileScreen
             {...props}
             tabBarHeight={tabBarHeight}
             favoriteIds={favorites}
@@ -449,8 +405,14 @@ export default function App() {
     const sub = AppState.addEventListener('change', state => { if (state === 'active') void syncBars(); });
     return () => { active = false; sub.remove(); };
   }, []);
-  const [navigationVersion, setNavigationVersion] = useState(0);
+  // Только корневой экран (вкладки, карточка товара, вход…): смена вкладки
+  // не должна перерисовывать всё приложение посреди анимации.
+  const [rootRoute, setRootRoute] = useState(null);
   const navigationRef = useRef(null);
+  const syncRootRoute = useCallback(() => {
+    const state = navigationRef.current?.getRootState();
+    setRootRoute(state ? state.routes[state.index].name : null);
+  }, []);
   const [pendingProductId, setPendingProductId] = useState(null);
   const [linkNotice, setLinkNotice] = useState(null);
   const [cart, setCart] = useState({});
@@ -710,7 +672,7 @@ export default function App() {
     const product = products.find(item => item.id === pendingProductId && hasProductPhoto(item));
     if (product) { navigationRef.current.navigate('Product', { product }); setPendingProductId(null); }
     else if (!catalogError) { setPendingProductId(null); setLinkNotice('Эта позиция сейчас недоступна. Посмотрите другие напитки в меню.'); }
-  }, [isReady, pendingProductId, catalogLoading, products, catalogError, orderComplete, navigationVersion]);
+  }, [isReady, pendingProductId, catalogLoading, products, catalogError, orderComplete, rootRoute]);
 
   // Тихий анонимный вход в Supabase, затем сверяем с сервером, есть ли у
   // пользователя незавершённый заказ — баннер на Главной должен появляться
@@ -782,7 +744,7 @@ export default function App() {
     if (orderComplete || !navigationRef.current?.isReady()) return;
     setReturnReminderUser(null);
     navigationRef.current.navigate('Tabs', { screen: 'MenuTab' });
-  }, [returnReminderUser, authUserId, orderComplete, navigationVersion]);
+  }, [returnReminderUser, authUserId, orderComplete, rootRoute]);
   useEffect(() => {
     if (!notificationOrder || !customerOrders.loaded || customerOrders.error || customerOrders.customerId !== notificationOrder.userId) return;
     const ownedOrder = customerOrders.data.find(order => order.id === notificationOrder.id);
@@ -1093,7 +1055,7 @@ export default function App() {
     <SafeAreaProvider style={{flex:1,backgroundColor:launchDone?colors.background:colors.launchBackground}}>
       <StatusBar style="dark" />
       {appReady ? <View style={{ flex: 1 }} accessibilityElementsHidden={!launchDone} importantForAccessibility={launchDone ? 'auto' : 'no-hide-descendants'}>
-      <NavigationContainer ref={navigationRef} onReady={() => setNavigationVersion(value => value + 1)} onStateChange={() => setNavigationVersion(value => value + 1)} documentTitle={{ formatter: () => 'SBL' }}>
+      <NavigationContainer ref={navigationRef} onReady={syncRootRoute} onStateChange={syncRootRoute} documentTitle={{ formatter: () => 'SBL' }}>
         {orderComplete ? (
           <OrderSuccessScreen
             order={orderComplete}

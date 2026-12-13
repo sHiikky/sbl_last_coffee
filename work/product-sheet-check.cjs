@@ -32,7 +32,7 @@ function makeScreen(extra={}){
   class Value{constructor(n){this.n=n;}setValue(n){this.n=n;}interpolate(){return 0;}stopAnimation(){}}
   const Animated={Value,View:'AnimatedView',timing:(_value,config)=>({start:callback=>animations.push({config,callback}),stop(){}}),spring:()=>({start(){}})};
   const native={Platform:{OS:extra.platform||'ios'},Keyboard:{addListener:(name,callback)=>{keyboardListeners[name]=callback;return{remove:()=>delete keyboardListeners[name]};},dismiss:()=>{keyboardDismissed++;}},View:'View',Text:'Text',TextInput:'TextInput',ScrollView:'ScrollView',Pressable:'Pressable',KeyboardAvoidingView:'KeyboardAvoidingView',
-    StyleSheet:{create:x=>x,absoluteFill:{}},Animated,Easing:{in:x=>x,out:x=>x,cubic:1},useWindowDimensions:()=>extra.window||({width:390,height:844,fontScale:1}),PanResponder:{create:config=>({panHandlers:config})},BackHandler:{addEventListener:()=>({remove(){}})}};
+    StyleSheet:{create:x=>x,absoluteFill:{}},Animated,Easing:{in:x=>x,out:x=>x,cubic:1,bezier:()=>x=>x},useWindowDimensions:()=>extra.window||({width:390,height:844,fontScale:1}),PanResponder:{create:config=>({panHandlers:config})},BackHandler:{addEventListener:()=>({remove(){}})}};
   const mocks={react:React,'react-native':native,'react-native-safe-area-context':{useSafeAreaInsets:()=>extra.insets||({top:44,bottom:34,left:0,right:0})},'@react-navigation/native':{useFocusEffect(){}},'expo-status-bar':{StatusBar:'StatusBar'},'expo-haptics':{impactAsync:async()=>{},selectionAsync:async()=>{},ImpactFeedbackStyle:{Light:'light'}},'@expo/vector-icons':{Ionicons:'Icon'},'expo-linear-gradient':{LinearGradient:'Gradient'},
     '../theme/tokens':tokens,'../theme/productSheet':material,'../data/products':{cartKey:cartDomain.optionCartKey,formatPrice:n=>`${n} ₽`},'../lib/cartOptions':cartDomain,'../lib/photoComposition':{getPhotoComposition:()=>({fit:'contain',zoom:.9,offsetX:0,offsetY:0})},'../lib/productVisuals':visualModule,'../lib/productSheetModel':model,'../hooks/useMotionPreference':()=>extra.motionPreference||({reduceMotion:true,ready:true}),'../lib/modifierGroups':load('lib/modifierGroups.js'),'../lib/additionsPresentation':load('lib/additionsPresentation.js')};
   mocks['../hooks/useProductVisual'] = product => visualModule.getProductVisual(product);
@@ -43,7 +43,15 @@ function makeScreen(extra={}){
   return{props,render,calls,backs,animations,effects,keyboardListeners,get keyboardDismissed(){return keyboardDismissed;}};
 }
 function all(node,predicate){if(!node||typeof node!=='object')return[];return [...(predicate(node)?[node]:[]),...(node.props?.children||[]).flat(Infinity).flatMap(n=>all(n,predicate))];}
-const label=(tree,text)=>all(tree,n=>n.props?.accessibilityLabel===text)[0];
+// Плюс и минус добавки живут в AdditionStepper: находим его по названию добавки.
+const stepper=(tree,name)=>all(tree,n=>n.props?.onAdd&&n.props.name===name)[0];
+const label=(tree,text)=>{
+  const direct=all(tree,n=>n.props?.accessibilityLabel===text)[0];
+  if(direct)return direct;
+  const match=/^(Добавить|Убрать) добавку (.+)$/.exec(text),step=match&&stepper(tree,match[2]);
+  if(!step||(match[1]==='Убрать'&&!step.props.count))return undefined;
+  return match[1]==='Добавить'?{props:{onPress:step.props.onAdd,disabled:step.props.atLimit,accessibilityState:{disabled:step.props.atLimit}}}:{props:{onPress:step.props.onRemove}};
+};
 const add=tree=>all(tree,n=>n.props?.accessibilityLabel?.startsWith('Добавить в корзину '))[0];
 const ui=makeScreen();let tree=ui.render();
 label(tree,'Сиропы')?.props.onPress();tree=ui.render(); // при одной группе вкладок нет

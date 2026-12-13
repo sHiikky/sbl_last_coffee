@@ -78,10 +78,11 @@ const photoReact={createElement:React.createElement,
   useState(initial){const i=photoCursor++;if(!(i in photoSlots))photoSlots[i]=initial;return[photoSlots[i],v=>{photoSlots[i]=v;}];},
   useEffect(fn,deps){const i=photoCursor++,old=photoSlots[i];if(!old||deps.some((d,j)=>d!==old.deps[j])){old?.cleanup?.();photoSlots[i]={deps,cleanup:fn()};}}
 };
-const photoMocks={react:photoReact,'react-native':{View:'View',Image:{getSize:(uri,ok,fail)=>requests.push({uri,ok,fail}),resolveAssetSource:()=>({width:900,height:899})}},'./ProductImage':'ProductImage','../lib/photoComposition':{fitProductPhoto}};
+const photoMocks={react:photoReact,'react-native':{View:'View',Image:{getSize:(uri,ok,fail)=>requests.push({uri,ok,fail}),resolveAssetSource:()=>({width:900,height:899})}},'./ProductImage':'ProductImage','../lib/photoComposition':{fitProductPhoto},'expo-image':{Image:{}}};
+const photoTimers=[];
 const photoModule={exports:{}};
 const photoCode=babel.transformSync(fs.readFileSync('components/SoftEdgeProductPhoto.js','utf8'),{babelrc:false,configFile:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code;
-vm.runInNewContext(photoCode,{module:photoModule,exports:photoModule.exports,require:name=>{assert(name in photoMocks,`Unexpected photo dependency ${name}`);return photoMocks[name];}});
+vm.runInNewContext(photoCode,{module:photoModule,exports:photoModule.exports,setTimeout:fn=>photoTimers.push(fn),clearTimeout(){},require:name=>{assert(name in photoMocks,`Unexpected photo dependency ${name}`);return photoMocks[name];}});
 const renderPhoto=(source)=>{photoCursor=0;return photoModule.exports.default({product:{image:source,name:'Напиток'},frame:{fit:'cover',zoom:1.8,offsetX:35,offsetY:35},width:120,height:88});};
 const checkPhoto=tree=>{
   const wrapper=tree.props.children[0],image=wrapper.props.children[0];
@@ -90,11 +91,12 @@ const checkPhoto=tree=>{
   assert(wrapper.props.style.width<=120&&wrapper.props.style.height<=88);
   return wrapper.props.style;
 };
-checkPhoto(renderPhoto('https://example.com/a.png'));
+// Пока размер неизвестен, фото не рисуется: иначе оно появлялось крупным и перестраивалось.
+assert.equal(renderPhoto('https://example.com/a.png').props.children[0],false,'no photo before its size is known');
 const requestA=requests.at(-1);requestA.ok(580,900);
 assert(Math.abs(checkPhoto(renderPhoto('https://example.com/a.png')).width/88-580/900)<1e-9);
-checkPhoto(renderPhoto('https://example.com/b.png'));requestA.ok(900,100);
-assert.equal(checkPhoto(renderPhoto('https://example.com/b.png')).width,120,'old source dimensions cannot size a new source');
+renderPhoto('https://example.com/b.png');requestA.ok(900,100);
+assert.equal(renderPhoto('https://example.com/b.png').props.children[0],false,'old source dimensions cannot size a new source');
 requests.at(-1).ok(400,900);checkPhoto(renderPhoto('https://example.com/b.png'));
 renderPhoto(101);const bundled=checkPhoto(renderPhoto(101));assert(Math.abs(bundled.width/bundled.height-900/899)<1e-9);
 // The one reviewed latte polygon also uses the bounded fit, rather than an

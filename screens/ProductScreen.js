@@ -9,6 +9,8 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import ProductGlass from '../components/ProductGlass';
 import ProductAction from '../components/ProductAction';
+import AdditionStepper, { AdditionGlow } from '../components/AdditionStepper';
+import FavoriteHeart from '../components/FavoriteHeart';
 import ProductAtmosphere from '../components/ProductAtmosphere';
 import ProductSheetPhoto from '../components/ProductSheetPhoto';
 import HolographicSurface from '../components/HolographicSurface';
@@ -21,6 +23,8 @@ import useProductVisual from '../hooks/useProductVisual';
 import { productVariants, productSheetLayout, availableProductQuantity, changeAdditionCount } from '../lib/productSheetModel';
 import { groupModifiers } from '../lib/modifierGroups';
 import { presentAdditions, isAltMilk } from '../lib/additionsPresentation';
+
+const SELECTED_ROW = 'rgba(255,255,255,0.12)';
 
 function useContentProgress(key, reduceMotion, duration) {
   const progress = useRef(new Animated.Value(1)).current;
@@ -74,7 +78,7 @@ export default function ProductScreen({ route, navigation, cart = {}, products =
   const close=useCallback((delay=0)=>{
     if(closing.current)return;
     closing.current=true;
-    Animated.timing(translate,{toValue:sheetHeight,duration:reduceMotion?0:240,delay:reduceMotion?0:delay,easing:Easing.in(Easing.cubic),useNativeDriver:true}).start(({finished})=>{
+    Animated.timing(translate,{toValue:sheetHeight,duration:reduceMotion?0:300,delay:reduceMotion?0:delay,easing:Easing.bezier(.25,.8,.35,1),useNativeDriver:true}).start(({finished})=>{
       if(finished&&mounted.current)navigation.goBack();
     });
   },[navigation,translate,sheetHeight,reduceMotion]);
@@ -174,7 +178,7 @@ export default function ProductScreen({ route, navigation, cart = {}, products =
           <View style={styles.hero}>
             <Text style={styles.kicker}>{['SBL',product.menuSubcategory,product.sizeLabel].filter(Boolean).join(' · ')}</Text>
             <Animated.View style={[styles.photo, { opacity: photoOpacity }]}><ProductSheetPhoto product={product} visual={visual} frame={frame} height={photoHeight} width={photoWidth}/></Animated.View>
-            <Pressable onPress={()=>onToggleFavorite?.(product.id)} style={styles.favorite} accessibilityRole="button" accessibilityLabel={favorite?'Убрать из избранного':'Добавить в избранное'} accessibilityState={{selected:favorite}}><Ionicons name={favorite?'heart':'heart-outline'} size={21} color={material.text}/></Pressable>
+            <Pressable onPress={()=>onToggleFavorite?.(product.id)} style={styles.favorite} accessibilityRole="button" accessibilityLabel={favorite?'Убрать из избранного':'Добавить в избранное'} accessibilityState={{selected:favorite}}><FavoriteHeart active={favorite} size={21} color={material.text} reduceMotion={reduceMotion}/></Pressable>
             <Text nativeID={titleId} accessibilityRole="header" style={styles.name}>{name}</Text>
             {!!product.description&&<Text style={styles.description}>{product.description}</Text>}
             {!!product.ingredients&&<Text style={styles.description}>Состав: {product.ingredients}</Text>}
@@ -234,33 +238,23 @@ export default function ProductScreen({ route, navigation, cart = {}, products =
                 };
                 return <Animated.View
                   key={addition.id}
-                  style={[styles.additionRow, index > 0 && styles.additionDivider, count > 0 && styles.additionRowSelected, reveal]}
+                  style={[styles.additionRow, index > 0 && styles.additionDivider, reveal]}
                 >
+                  <AdditionGlow active={count > 0} reduceMotion={reduceMotion} color={SELECTED_ROW} />
                   <View style={styles.additionInfo}>
                     <Text style={styles.additionName}>{additionName}</Text>
                     <Text style={styles.additionPrice}>+{formatPrice(addition.price)}</Text>
                   </View>
-                  <View style={styles.additionControls}>
-                    {count > 0 && <>
-                      <ProductAction reduceMotion={reduceMotion} onPress={() => adjust(addition.id, -1)} style={styles.countButton} accessibilityRole="button" accessibilityLabel={`Убрать добавку ${additionName}`}>
-                        <Ionicons name="remove" size={18} color={material.text} />
-                      </ProductAction>
-                      <Text style={styles.additionCount}>{count}</Text>
-                    </>}
-                    <ProductAction
-                      reduceMotion={reduceMotion}
-                      disabled={atLimit}
-                      onPress={() => adjust(addition.id, 1)}
-                      style={[styles.countButton, atLimit && styles.dimmed]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Добавить добавку ${additionName}`}
-                      accessibilityState={{ disabled: atLimit }}
-                    >
-                      <View style={styles.additionPlus}>
-                        <Ionicons name="add" size={18} color={material.text} />
-                      </View>
-                    </ProductAction>
-                  </View>
+                  <AdditionStepper
+                    count={count}
+                    atLimit={atLimit}
+                    reduceMotion={reduceMotion}
+                    name={additionName}
+                    textColor={material.text}
+                    onAdd={() => adjust(addition.id, 1)}
+                    onRemove={() => adjust(addition.id, -1)}
+                    styles={styles}
+                  />
                 </Animated.View>;
               })}
             </View>
@@ -309,12 +303,12 @@ const styles=StyleSheet.create({
   additionsList:{borderRadius:radius.medium,borderWidth:1,borderColor:material.border,backgroundColor:colors.borderOnDark,overflow:'hidden'},
   additionRow:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'flex-end',minHeight:52,paddingVertical:spacing.xs,paddingLeft:spacing.md,paddingRight:spacing.xs},
   additionDivider:{borderTopWidth:1,borderTopColor:material.border},
-  additionRowSelected:{backgroundColor:'rgba(255,255,255,0.12)'},
   additionInfo:{flexBasis:120,flexGrow:1,flexShrink:1,justifyContent:'center',minHeight:44},
   additionName:{fontSize:14,fontWeight:'600',lineHeight:19,color:material.text},
   additionPrice:{fontSize:12,lineHeight:18,color:material.secondary},
   additionControls:{flexDirection:'row',alignItems:'center'},
   additionPlus:{width:28,height:28,borderRadius:14,justifyContent:'center',alignItems:'center',backgroundColor:'rgba(255,255,255,0.13)'},
+  additionPlusActive:{backgroundColor:'rgba(255,255,255,0.24)'},
   countButton:{width:44,height:44,alignItems:'center',justifyContent:'center'},
   additionCount:{minWidth:14,fontSize:14,fontWeight:'600',color:material.text,textAlign:'center'},
   additionsSummary:{fontSize:12,lineHeight:18,color:material.faint,marginTop:spacing.sm},
