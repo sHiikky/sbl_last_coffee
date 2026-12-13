@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, TouchableOpacity, FlatList, ScrollView, Pressable, TextInput, Keyboard, Platform, useWindowDimensions, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, FlatList, ScrollView, Pressable, TextInput, Keyboard, Platform, useWindowDimensions, StyleSheet, Animated, Easing } from 'react-native';
 import Text from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -74,6 +74,8 @@ const EST_SUBHEADER_H = 34;
 const EST_EMPTY_ROW_H = 60;
 
 const keyExtractorRow = (item) => item.key;
+// Поле поиска 46 + отступ сверху (8); снизу отступ даёт сама шапка.
+const SEARCH_FIELD_SPACE = 58;
 const normalizeSearch = (value = '') => value.trim().toLowerCase().replace(/ё/g, 'е');
 const nativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
 
@@ -117,6 +119,8 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
   const searchListRef = useRef(null);
   const searchOffsetRef = useRef(0);
   const normalizedQuery = normalizeSearch(searchQuery);
+  // Результаты поиска заменяют меню только когда что-то введено.
+  const searching = searchOpen && (!!normalizedQuery || !products.length);
   const searchCatalog = useMemo(() => selectMenuProducts(products).map(product => ({
     product,
     displayName: normalizeSearch(product.displayName || product.name || ''),
@@ -135,13 +139,26 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
     return rows;
   }, [normalizedQuery, searchCatalog]);
 
+  // Поле поиска выезжает и прячется плавно: высота, прозрачность и сдвиг.
+  const searchReveal = useRef(new Animated.Value(0)).current;
+  const animateSearch = (toValue, onEnd) => {
+    Animated.timing(searchReveal, {
+      toValue, duration: toValue ? 260 : 200,
+      easing: toValue ? Easing.out(Easing.cubic) : Easing.in(Easing.quad),
+      useNativeDriver: false,
+    }).start(({ finished }) => { if (finished) onEnd?.(); });
+  };
   const toggleSearch = () => {
     if (searchOpen) {
       Keyboard.dismiss();
       searchOffsetRef.current = 0;
       setSearchQuery('');
+      animateSearch(0, () => setSearchOpen(false));
+      return;
     }
-    setSearchOpen(!searchOpen);
+    searchReveal.setValue(0);
+    setSearchOpen(true);
+    animateSearch(1);
   };
 
   const changeSearchQuery = (query) => {
@@ -530,7 +547,7 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={[styles.header, { paddingTop: insets.top, paddingBottom: searchOpen ? 0 : spacing.sm }]}>
+      <View style={[styles.header, { paddingTop: insets.top, paddingBottom: spacing.sm }]}>
         <ScreenHeader title="Меню" action={
           <Pressable accessibilityRole="button" accessibilityLabel={searchOpen ? 'Закрыть поиск' : 'Поиск по меню'} onPress={toggleSearch} style={({ pressed }) => [styles.searchButton, pressed && !nativeGlass && styles.searchButtonPressed]}>
             {nativeGlass ? (
@@ -545,17 +562,30 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
           </Pressable>
         } />
         {searchOpen && (
-          <TextInput
-            autoFocus
-            accessibilityLabel="Название товара"
-            placeholder="Найти товар"
-            placeholderTextColor={colors.textSecondary}
-            autoCorrect={false}
-            returnKeyType="search"
-            value={searchQuery}
-            onChangeText={changeSearchQuery}
-            style={[styles.searchInput, { marginHorizontal: hPad }]}
-          />
+          // Лупа слева и крестик очистки справа; снизу отступ, чтобы карточки не прилипали к полю.
+          <Animated.View style={{ overflow: 'hidden',
+            height: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [0, SEARCH_FIELD_SPACE] }),
+            opacity: searchReveal,
+            transform: [{ translateY: searchReveal.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }],
+          }}>
+          <View style={[styles.searchField, { marginHorizontal: hPad }]}>
+            <Ionicons name="search" size={18} color={colors.textSecondary} />
+            <TextInput
+              autoFocus
+              accessibilityLabel="Название товара"
+              placeholder="Найти напиток или десерт"
+              placeholderTextColor={colors.textSecondary}
+              autoCorrect={false}
+              returnKeyType="search"
+              value={searchQuery}
+              onChangeText={changeSearchQuery}
+              style={styles.searchInput}
+            />
+            {!!searchQuery && <Pressable onPress={() => changeSearchQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Очистить поиск" style={styles.searchClear}>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </Pressable>}
+          </View>
+          </Animated.View>
         )}
       </View>
 
@@ -567,10 +597,10 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
 
       <View style={styles.listRegion}>
         <View
-          style={searchOpen ? styles.coveredList : styles.menuList}
-          pointerEvents={searchOpen ? 'none' : 'auto'}
-          accessibilityElementsHidden={searchOpen}
-          importantForAccessibility={searchOpen ? 'no-hide-descendants' : 'auto'}
+          style={searching ? styles.coveredList : styles.menuList}
+          pointerEvents={searching ? 'none' : 'auto'}
+          accessibilityElementsHidden={searching}
+          importantForAccessibility={searching ? 'no-hide-descendants' : 'auto'}
         >
           <FlatList
             ref={mainListRef}
@@ -597,7 +627,7 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
             ListEmptyComponent={listEmptyComponent}
           />
         </View>
-        {searchOpen && (normalizedQuery || !products.length) ? (
+        {searching ? (
           <FlatList
             key={products.length ? 'search-ready' : 'search-empty-catalog'}
             ref={searchListRef}
@@ -635,7 +665,9 @@ const styles = StyleSheet.create({
   searchButtonPressed: { opacity: 0.7 },
   searchGlass: { flex: 1, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   searchFallback: { backgroundColor: 'rgba(255,255,255,0.68)', borderColor: 'rgba(27,28,30,0.08)', borderWidth: 1 },
-  searchInput: { minHeight: 44, marginTop: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.medium, backgroundColor: colors.surfaceElevated, color: colors.textPrimary, fontSize: 16 },
+  searchField: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, marginTop: spacing.sm, paddingLeft: spacing.md, paddingRight: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 2 },
+  searchInput: { flex: 1, minHeight: 44, paddingVertical: 0, color: colors.textPrimary, fontSize: 16, ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null) },
+  searchClear: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontSize: 13, color: colors.textSecondary, marginBottom: spacing.md },
   skeletonCard: { borderRadius: radius.large, backgroundColor: colors.surfaceElevated, padding: spacing.md },
   skeletonPhoto: { aspectRatio: 1, backgroundColor: colors.skeleton, borderRadius: radius.medium, marginBottom: spacing.md },

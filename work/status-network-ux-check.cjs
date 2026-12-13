@@ -25,7 +25,9 @@ const React = {
 const native = Object.fromEntries(['View', 'Text', 'TextInput', 'TouchableOpacity', 'FlatList', 'ScrollView', 'Pressable', 'ActivityIndicator'].map(name => [name, name]));
 native.useWindowDimensions = () => ({ width: 420, height: 900 });
 native.StyleSheet = require('./load-installed-stylesheet.cjs')(); native.Platform = { OS: 'web' };
-native.Animated = { Value: class {}, View: 'AnimatedView' };
+native.Animated = { Value: class { interpolate() { return 0; } setValue() {} }, View: 'AnimatedView', timing: () => ({ start() {} }) };
+native.Easing = { in: x => x, out: x => x, cubic: 1, quad: 1 };
+native.Keyboard = { dismiss() {} };
 const tokens = load('theme/tokens.js');
 const { collapseSizeVariants } = load('lib/catalogService.js', { './supabaseClient': {} });
 const shared = {
