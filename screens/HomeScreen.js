@@ -27,7 +27,7 @@ const LOGO_HEIGHT = LOGO_WIDTH * (452 / 1554);
 export default function HomeScreen({ navigation, cart = {}, products = [], catalogLoading = false, catalogError = null, onRetryCatalog, account = null, onAddToCart, onDecrement, onToggleFavorite, favoriteIds = [], tabBarHeight, loyaltyState, activeOrder, onOpenActiveOrder, onActiveOrderFinished }) {
   const { width } = useWindowDimensions();
   const hPad = getHorizontalPadding(width);
-  const hours = useCafeHours();
+  const hours = useCafeHours(navigation);
   const bonusAccount = useBonusAccount();
   const { level: bonusLevel, toNextLevel: bonusToNextLevel, progress: bonusProgress } = getLevelProgress(bonusAccount.lifetimePaid);
 
@@ -96,7 +96,7 @@ export default function HomeScreen({ navigation, cart = {}, products = [], catal
       <View style={{ height: spacing.md }} />
       <HoloLine marginHorizontal={hPad} height={5} />
 
-      <HomePublications hPad={hPad} products={products} onOpenProduct={goProduct} />
+      <HomePublications navigation={navigation} hPad={hPad} products={products} onOpenProduct={goProduct} />
 
       <View style={{ marginHorizontal: hPad, marginTop: spacing.xl }}>
         <HomeLoyaltyCard

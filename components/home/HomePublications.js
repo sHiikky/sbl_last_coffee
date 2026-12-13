@@ -6,6 +6,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, shadow, spacing, typography } from '../../theme/tokens';
 import { fetchAppPublications, visiblePublications } from '../../lib/contentService';
+import { afterTabTransition } from '../../navigation/afterTabTransition';
 
 function publicationDate(value) {
   return new Date(value).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tomsk', day: 'numeric', month: 'long' });
@@ -18,7 +19,7 @@ function PublicationImage({ uri, title, large = false }) {
   return <Image source={{ uri }} style={large ? styles.largeImage : styles.image} resizeMode="contain" accessibilityLabel={title} onError={() => setFailed(true)} />;
 }
 
-export default function HomePublications({ hPad, products = [], onOpenProduct }) {
+export default function HomePublications({ navigation, hPad, products = [], onOpenProduct }) {
   const [publications, setPublications] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [clock, setClock] = useState({ now: Date.now(), offset: 0 });
@@ -36,14 +37,14 @@ export default function HomePublications({ hPad, products = [], onOpenProduct })
       } catch (_) { /* Keep a previously received publication; expiry still applies. */ }
       finally { pending = false; }
     }
-    refresh();
+    const cancelInitial = afterTabTransition(navigation, refresh);
     const interval = setInterval(() => {
       setClock(previous => ({ ...previous, now: Date.now() + previous.offset }));
       refresh();
     }, 30000);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
-    return () => { active = false; clearInterval(interval); subscription.remove(); };
-  }, []));
+    return () => { active = false; cancelInitial(); clearInterval(interval); subscription.remove(); };
+  }, [navigation]));
 
   const items = visiblePublications(publications, clock.now);
   const selected = items.find(item => item.id === selectedId);

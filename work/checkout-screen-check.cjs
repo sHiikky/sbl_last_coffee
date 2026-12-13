@@ -6,7 +6,7 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 function makeScreen({ rpcError = null, storageError = null, saveError = null } = {}) {
   const alerts = [], calls = [], orders = [];
   let stateIndex = 0;
-  const React = {
+  const React = {useMemo: fn => fn(),
     createElement(type, props, ...children) { return { type, props: props || {}, children }; },
     useState(initial) { const index=stateIndex++; let value = index===6?'Test':index===7?'+79990000001':initial; return [value, next => { value = typeof next === 'function' ? next(value) : next; }]; },
     useRef(value) { return { current: value }; },
@@ -27,7 +27,7 @@ function makeScreen({ rpcError = null, storageError = null, saveError = null } =
     classifyOrderError: error => error.message.startsWith('PRICE_CHANGED') ? { type:'deterministic', code:'PRICE_CHANGED' } : { type:'unknown', code:null },
     CHECKOUT_ATTEMPT_STATE: { SUBMITTING:'submitting', UNKNOWN:'unknown' }, CHECKOUT_RECOVERY_OUTCOME: {},
   };
-  const mocks = {
+  const mocks = {'../navigation/afterTabTransition': { afterTabTransition: () => () => {} },
     react: { __esModule:true, default:React, ...React }, 'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top:0,bottom:0 }) },
     'expo-haptics': { notificationAsync:async()=>{}, selectionAsync:async()=>{}, NotificationFeedbackType:{Success:'success',Error:'error'} },

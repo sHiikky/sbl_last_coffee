@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, TouchableOpacity, ScrollView, Animated, StyleSheet, Modal, ActivityIndicator } from 'react-native';
+import { View, TouchableOpacity, ScrollView, Animated, StyleSheet, Modal, ActivityIndicator, Easing } from 'react-native';
 import Text from '../components/AppText';
 import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from '@react-navigation/native';
@@ -19,6 +19,7 @@ import { colors, radius, spacing, brand } from '../theme/tokens';
 import { getDaysUntilNextMilestone } from '../loyalty/loyaltySelectors';
 import { LOYALTY_CONFIG } from '../loyalty/loyaltyConfig';
 import useBonusAccount from '../hooks/useBonusAccount';
+import useMotionPreference from '../hooks/useMotionPreference';
 import { signOutAccount, deleteAccount, describeAuthError } from '../lib/accountService';
 
 function deletionError(error) {
@@ -30,7 +31,8 @@ export default function ProfileScreen({ navigation, tabBarHeight = 0, favoriteId
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const bonusAccount = useBonusAccount();
-  const fade = useRef(new Animated.Value(0)).current;
+  const { reduceMotion } = useMotionPreference();
+  const editorOffset = useRef(new Animated.Value(0)).current;
   const [documentsOpen, setDocumentsOpen] = useState(false);
   const [avatarUri, setAvatarUri] = useState(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -43,8 +45,9 @@ export default function ProfileScreen({ navigation, tabBarHeight = 0, favoriteId
     setAvatarUri(null); setSavedName(null); setEditorOpen(false);
     readLocalAvatar(account?.id).then(photo => { if (active) setAvatarUri(photo); }).catch(() => {});
     return () => { active = false; };
-  }, [account?.id, isFocused]);
+  }, [account?.id]);
   const openEditor = () => {
+    editorOffset.setValue(reduceMotion ? 0 : 24);
     setProfile({ firstName: account?.firstName || '', lastName: account?.lastName || '', avatarUri });
     setEditorError(''); setEditorOpen(true);
   };
@@ -67,7 +70,18 @@ export default function ProfileScreen({ navigation, tabBarHeight = 0, favoriteId
   const [logoutError, setLogoutError] = useState('');
   const requestInFlight = useRef(false);
 
-  useEffect(() => { Animated.timing(fade, { toValue: 1, duration: 260, useNativeDriver: true }).start(); }, [fade]);
+  useEffect(() => {
+    if (!editorOpen) return;
+    if (reduceMotion) {
+      editorOffset.setValue(0);
+      return;
+    }
+    const animation = Animated.timing(editorOffset, {
+      toValue: 0, duration: 230, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [editorOpen, editorOffset, reduceMotion]);
   useEffect(() => { setDeletion(null); setDeletionMessage(''); setDeletionOpen(false); }, [account?.id]);
 
   const cycleLength = LOYALTY_CONFIG.cycleLength;
@@ -117,7 +131,7 @@ export default function ProfileScreen({ navigation, tabBarHeight = 0, favoriteId
       {/* Заголовок «Профиль» с равным воздухом сверху и снизу (20 px), чтобы не «склеивался» с карточкой. */}
       <View style={{ height: spacing.sm }} />
       <ScreenHeader title="Профиль" />
-      <Animated.View style={[styles.body, { opacity: fade }]}>
+      <View style={styles.body}>
         {account ? <DarkProfileCard name={savedName || account.name || 'Клиент SBL'} email={formatPhone(account.phone)} status="STANDARD" avatarSource={avatarUri ? { uri: avatarUri } : null} bonuses={bonusAccount.balance} loyaltyCurrent={current} loyaltyTarget={cycleLength} ordersCount={orderHistory.length} /> : <View style={styles.card}>
           <Text style={styles.guestTitle}>Вы зашли как гость</Text>
           <Text style={styles.copy}>Заказы и бонусы связаны с текущей сессией устройства. Подтверждённый номер позволит входить в свой аккаунт на других телефонах.</Text>
@@ -133,11 +147,13 @@ export default function ProfileScreen({ navigation, tabBarHeight = 0, favoriteId
           {account && <TouchableOpacity onPress={openDeletion} disabled={deletionBusy} accessibilityRole="button" accessibilityLabel="Удалить аккаунт и данные" style={styles.action}><Text style={styles.dangerText}>Удалить аккаунт и данные</Text></TouchableOpacity>}
         </View>
         <Text style={styles.footerSignature}>{brand.name} · {brand.tagline}</Text>
-      </Animated.View>
+      </View>
     </ScrollView>
     <AccountDocumentsScreen visible={documentsOpen} onClose={() => setDocumentsOpen(false)} />
-    <Modal visible={editorOpen} transparent animationType="slide" onRequestClose={() => { if (!editorBusy) setEditorOpen(false); }}>
-      <View style={styles.backdrop}><View style={[styles.dialog, { maxHeight: '92%' }]}>
+    <Modal visible={editorOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (!editorBusy) setEditorOpen(false); }}>
+      {editorOpen && <StatusBar style="light" />}
+      <View style={[styles.backdrop, styles.editorBackdrop, { paddingTop: Math.max(spacing.xl, insets.top), paddingBottom: Math.max(spacing.xl, insets.bottom) }]}>
+      <Animated.View style={[styles.dialog, styles.editorDialog, { transform: [{ translateY: editorOffset }] }]} accessibilityViewIsModal>
         <ScrollView keyboardShouldPersistTaps="handled">
           <Text style={styles.dialogTitle}>Ваш профиль</Text>
           <View style={{ marginVertical: spacing.lg }}><AccountProfileFields value={profile} onChange={setProfile} disabled={editorBusy} /></View>
@@ -145,7 +161,7 @@ export default function ProfileScreen({ navigation, tabBarHeight = 0, favoriteId
           <PrimaryButton variant="holo" fullWidth label="Сохранить" onPress={saveProfile} loading={editorBusy} disabled={!profile.firstName.trim() || !profile.lastName.trim()} />
           <TouchableOpacity onPress={() => setEditorOpen(false)} disabled={editorBusy} accessibilityRole="button" style={styles.action}><Text style={styles.actionText}>Отмена</Text></TouchableOpacity>
         </ScrollView>
-      </View></View>
+      </Animated.View></View>
     </Modal>
     <NotificationSettingsScreen visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     <Modal visible={deletionOpen} transparent animationType="fade" onRequestClose={() => { if (!deletionBusy) setDeletionOpen(false); }}>
@@ -177,6 +193,8 @@ const styles = StyleSheet.create({
   error: { fontSize: 13, lineHeight: 20, color: colors.danger, marginTop: spacing.md },
   footerSignature: { textAlign: 'center', marginTop: spacing.xxl, fontSize: 12, color: colors.textMuted },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.borderOnDark },
+  editorBackdrop: { backgroundColor: colors.scrim },
+  editorDialog: { maxHeight: '92%' },
   dialog: { width: '100%', maxWidth: 480, padding: spacing.xl, borderRadius: radius.xlarge, backgroundColor: colors.surfaceElevated },
   dialogTitle: { fontSize: 22, fontWeight: '800', color: colors.textPrimary },
   requestStatus: { fontSize: 15, fontWeight: '700', color: colors.success, marginTop: spacing.lg },

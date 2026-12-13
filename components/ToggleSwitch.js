@@ -3,18 +3,28 @@
 // белый бегунок 26×26. Свой, а не системный Switch, чтобы на iOS, Android и
 // в вебе выглядел одинаково.
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { colors } from '../theme/tokens';
+import useMotionPreference from '../hooks/useMotionPreference';
 
 export default function ToggleSwitch({ value, onValueChange, disabled = false, accessibilityLabel }) {
   const progress = useRef(new Animated.Value(value ? 1 : 0)).current;
+  const { reduceMotion } = useMotionPreference();
 
   useEffect(() => {
-    Animated.timing(progress, { toValue: value ? 1 : 0, duration: 200, useNativeDriver: false }).start();
-  }, [value, progress]);
+    const toValue = value ? 1 : 0;
+    if (reduceMotion) {
+      progress.setValue(toValue);
+      return;
+    }
+    const animation = Animated.timing(progress, {
+      toValue, duration: 235, easing: Easing.inOut(Easing.cubic), useNativeDriver: Platform.OS !== 'web',
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [value, progress, reduceMotion]);
 
-  const trackColor = progress.interpolate({ inputRange: [0, 1], outputRange: [colors.disabled, colors.accent] });
   const thumbX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 20] });
 
   return (
@@ -31,15 +41,17 @@ export default function ToggleSwitch({ value, onValueChange, disabled = false, a
       accessibilityLabel={accessibilityLabel}
       style={disabled && styles.disabled}
     >
-      <Animated.View style={[styles.track, { backgroundColor: trackColor }]}>
+      <View style={styles.track}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.activeTrack, { opacity: progress }]} />
         <Animated.View style={[styles.thumb, { transform: [{ translateX: thumbX }] }]} />
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  track: { width: 52, height: 32, borderRadius: 16, justifyContent: 'center', paddingHorizontal: 3 },
+  track: { width: 52, height: 32, borderRadius: 16, justifyContent: 'center', paddingHorizontal: 3, backgroundColor: colors.disabled },
+  activeTrack: { borderRadius: 16, backgroundColor: colors.accent },
   thumb: {
     width: 26,
     height: 26,

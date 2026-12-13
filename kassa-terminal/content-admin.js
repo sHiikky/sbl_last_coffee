@@ -6,7 +6,8 @@
   var photos=typeof module==='object'&&module.exports?require('./photo-upload'):window.SblPhotoUpload;
   var composers=typeof module==='object'&&module.exports?require('./photo-composer'):window.SblPhotoComposer;
   var productLabel=typeof module==='object'&&module.exports?require('./catalog-labels').productLabel:window.SblCatalogLabels.productLabel;
-  var fieldNames = ['publicationKind','publicationTitle','publicationBody','publicationImage','publicationProduct','publicationProducts','publicationStarts','publicationEnds'];
+  var fieldNames = ['publicationKind','publicationTitle','publicationBody','publicationImage','publicationProduct','publicationStarts','publicationEnds'];
+  var maxDrinks = 12;
   var labels = { draft:'Черновик', scheduled:'Запланировано', active:'На главном экране', expired:'Срок завершён', archived:'Архив' };
 
   function imageUrl(value){
@@ -40,7 +41,7 @@
     if (start && end && Date.parse(end) <= Date.parse(start)) throw new Error('Окончание должно быть позже начала.');
     if (status === 'published' && values.kind === 'promotion' && !end) throw new Error('Укажите дату окончания акции.');
     var ids=Array.from(new Set(values.products||[]));
-    if(ids.length>12||ids.some(function(id){return !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);}))throw Error('Выберите до 12 напитков.');
+    if(ids.length>maxDrinks||ids.some(function(id){return !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);}))throw Error('Выберите до 12 напитков.');
     if(values.kind==='announcement'&&status==='published'&&!ids.length)throw Error('Выберите напитки для анонса.');
     return { product_ids:ids,kind:values.kind,title:title,body:body,image_url:imageUrl(values.image),product_id:values.product || null,status:status,starts_at:start,ends_at:end };
   }
@@ -59,6 +60,7 @@
     var doc = options.document || document, el = function(id){ return doc.getElementById(id); };
     var panel = el('contentPanel'), status = el('contentStatus'), form = el('publicationForm');
     var rows = [], products = [], current = null, dirty = false, busy = false, generation = 0, serverTime = null;
+    var drinkInputs = [];
     var editor=options.photoEditor||composers.create(el('publicationFramePreview')),photoDirty=false,photoAbort=null;
     var photoFields=['publicationFile','publicationEditPhoto','publicationPhotoFit','publicationPhotoZoom','publicationPhotoX','publicationPhotoY','publicationPhotoReset'];
     function resetPhoto(){if(photoAbort)photoAbort.abort();photoAbort=null;editor.reset();photoDirty=false;el('publicationPhotoFit').value='contain';el('publicationPhotoZoom').value='100';el('publicationPhotoX').value='0';el('publicationPhotoY').value='0';el('publicationPhotoStatus').textContent='';}
@@ -67,10 +69,19 @@
     function valid(stamp,session){ return active() && stamp===generation && session===options.getSession(); }
     function confirmDiscard(){ return !dirty || options.confirm('Есть несохранённые изменения. Открыть другой материал и потерять их?'); }
     function message(text,isError){ status.textContent=text || ''; status.classList.toggle('content-error',!!isError); }
-    function values(){ return { kind:el('publicationKind').value,title:el('publicationTitle').value,body:el('publicationBody').value,image:el('publicationImage').value,product:el('publicationProduct').value,products:Array.from(el('publicationProducts').options||[]).filter(function(o){return o.selected;}).map(function(o){return o.value;}),starts:el('publicationStarts').value,ends:el('publicationEnds').value }; }
+    function selectedDrinks(){
+      return drinkInputs.filter(function(input){ return input.checked; }).map(function(input){ return input.value; });
+    }
+    function updateDrinkPicker(){
+      var count = selectedDrinks().length;
+      el('publicationProductsCount').textContent = 'Выбрано ' + count + ' из ' + maxDrinks;
+      drinkInputs.forEach(function(input){ input.disabled = busy || (!input.checked && count >= maxDrinks); });
+    }
+    function values(){ return { kind:el('publicationKind').value,title:el('publicationTitle').value,body:el('publicationBody').value,image:el('publicationImage').value,product:el('publicationProduct').value,products:selectedDrinks(),starts:el('publicationStarts').value,ends:el('publicationEnds').value }; }
     function updatePush(){ el('publicationPush').disabled=busy || dirty || !current || current.version===0 || (current.visibility || current.status)!=='active'; }
     function setBusy(value){
       busy=value;if(photoInput)photoInput.setDisabled(value);photoFields.forEach(function(id){el(id).disabled=value;});
+      updateDrinkPicker();
       el('publicationEditPhoto').disabled=value||(!el('publicationImage').value&&!editor.hasImage());
       fieldNames.concat(['publicationNew','publicationSaveDraft','publicationPublish','publicationArchive','publicationUseProductPhoto','contentRefresh']).forEach(function(id){ el(id).disabled=value; });
       el('publicationArchive').disabled=value || !current || current.version===0;
@@ -98,8 +109,7 @@
     }
     function select(row){
       resetPhoto();current=row;
-      renderProducts();
-      Array.from(el('publicationProducts').options||[]).forEach(function(o){o.selected=(row.product_ids||[]).includes(o.value);});
+      renderProducts(row.product_ids || []);
       el('publicationKind').value=row.kind || 'news';
       el('publicationTitle').value=row.title || ''; el('publicationBody').value=row.body || '';
       el('publicationImage').value=row.image_url || ''; el('publicationProduct').value=row.product_id || '';
@@ -130,11 +140,27 @@
         button.addEventListener('click',function(){ if (!busy && confirmDiscard()) { select(row); message(''); } }); root.appendChild(button);
       }); setBusy(busy);
     }
-    function renderProducts(){
-      var multi=el('publicationProducts'),multiChosen=Array.from(multi.options||[]).filter(function(o){return o.selected;}).map(function(o){return o.value;});
+    function renderProducts(selection){
+      var multi=el('publicationProducts'), selected=new Set(selection || selectedDrinks());
       multi.replaceChildren();
-      products.forEach(function(product){var option=node('option','',productLabel(product));option.value=product.id;option.selected=multiChosen.includes(product.id);multi.appendChild(option);});
-      ((current&&current.product_ids)||[]).filter(function(id){return !products.some(function(p){return p.id===id;});}).forEach(function(id){var option=node('option','','Товар скрыт или недоступен — уберите из подборки');option.value=id;option.selected=multiChosen.includes(id);multi.appendChild(option);});
+      drinkInputs = [];
+      function addDrink(id, label){
+        var row=node('label','publication-drink'), input=node('input');
+        input.type='checkbox'; input.value=id; input.checked=selected.has(id);
+        input.addEventListener('change',function(){
+          dirty=true; updateDrinkPicker(); showPreview();
+        });
+        drinkInputs.push(input);
+        row.append(input,node('span','',label));
+        multi.appendChild(row);
+      }
+      var available=new Set();
+      products.forEach(function(product){ available.add(product.id); addDrink(product.id,productLabel(product)); });
+      selected.forEach(function(id){
+        if(!available.has(id)) addDrink(id,'Недоступный напиток — снимите галочку, чтобы убрать его из анонса');
+      });
+      if(!drinkInputs.length) multi.appendChild(node('p','field-hint publication-drinks-empty','Нет доступных напитков.'));
+      updateDrinkPicker();
       var selectEl=el('publicationProduct'); var chosen=selectEl.value; selectEl.replaceChildren();
       var none=node('option','','Без перехода к товару'); none.value=''; selectEl.appendChild(none);
       products.forEach(function(product){ var option=node('option','',productLabel(product)); option.value=product.id; selectEl.appendChild(option); });
@@ -235,6 +261,7 @@
       resetPhoto();generation++; rows=[]; products=[]; current=null; dirty=false; busy=false; serverTime=null;
       panel.classList.add('hidden'); message(''); el('publicationRows').replaceChildren(); el('contentServerTime').textContent='';
       fieldNames.forEach(function(id){ el(id).value=''; }); el('publicationKind').value='news';
+      renderProducts([]);
       el('publicationPreviewImage').removeAttribute('src'); showPreview(); setBusy(false);
     }
     el('contentBtn').addEventListener('click',function(){

@@ -36,6 +36,7 @@ import { getBonusLevel, maxRedeemable } from '../lib/bonusConfig';
 import { CAFE, validateContact, fetchOrderingConfig, orderingState, formatPickupTime, checkoutErrorMessage } from '../lib/ordering';
 import { formatAdditions } from '../lib/cartOptions';
 import { completePhoneInput, editPhoneInput, formatPhoneInput, PHONE_INPUT_PLACEHOLDER } from '../lib/phoneInput';
+import { afterTabTransition } from '../navigation/afterTabTransition';
 
 function showMessage(title, message) {
   if (Platform.OS === 'web') globalThis.alert(`${title}\n${message}`);
@@ -124,11 +125,19 @@ export default function CartScreen({
   };
   useEffect(() => {
     let active = true;
-    const refresh = () => { setClockTick(Date.now()); fetchOrderingConfig().then(config => { if (active) setOrderingConfig(config); }).catch(() => {}); };
-    refresh();
-    const timer = setInterval(refresh, 30000);
-    return () => { active = false; clearInterval(timer); };
-  }, []);
+    const refresh = () => {
+      if (navigation?.isFocused?.() === false) return;
+      setClockTick(Date.now());
+      fetchOrderingConfig().then(config => { if (active) setOrderingConfig(config); }).catch(() => {});
+    };
+    let cancelRefresh;
+    const onFocus = () => { cancelRefresh?.(); cancelRefresh = afterTabTransition(navigation, refresh); };
+    const removeFocus = navigation?.addListener?.('focus', onFocus);
+    const removeBlur = navigation?.addListener?.('blur', () => cancelRefresh?.());
+    if (navigation?.isFocused?.() !== false) onFocus();
+    const timer = setInterval(() => { cancelRefresh?.(); cancelRefresh = afterTabTransition(navigation, refresh); }, 30000);
+    return () => { active = false; cancelRefresh?.(); clearInterval(timer); removeFocus?.(); removeBlur?.(); };
+  }, [navigation]);
   const cafeState = orderingState(orderingConfig, clockTick);
   const [pickupPoint] = useState(PICKUP_POINTS[0]);
   const [appliedRewardId, setAppliedRewardId] = useState(null);
@@ -176,7 +185,7 @@ export default function CartScreen({
     return () => { cancelled = true; };
   }, []);
 
-  const items = Object.values(cart);
+  const items = React.useMemo(() => Object.values(cart), [cart]);
   // Всегда актуальная ссылка на текущую корзину для колбэков, которые не
   // должны замыкать устаревшее значение (навигационный listener ниже
   // подписывается один раз, а не на каждый рендер).
@@ -192,22 +201,35 @@ export default function CartScreen({
   // recoverPendingCheckoutOnce сам по себе бесплатен, если нечего
   // проверять (нет pending-попытки), так что вызывать это на каждый фокус
   // безопасно.
+  const checkoutRecovery = useRef(onRequestCheckoutRecovery);
+  useEffect(() => {
+    checkoutRecovery.current = onRequestCheckoutRecovery;
+  }, [onRequestCheckoutRecovery]);
   useEffect(() => {
     if (!navigation?.addListener) return;
-    const unsubscribe = navigation.addListener('focus', () => {
-      onRequestCheckoutRecovery?.(itemsRef.current, { auto: true });
-    });
-    return unsubscribe;
-  }, [navigation, onRequestCheckoutRecovery]);
+    let cancelRecovery;
+    const onFocus = () => {
+      cancelRecovery?.();
+      cancelRecovery = afterTabTransition(navigation, () => {
+        checkoutRecovery.current?.(itemsRef.current, { auto: true });
+      });
+    };
+    const removeFocus = navigation.addListener('focus', onFocus);
+    const removeBlur = navigation.addListener('blur', () => cancelRecovery?.());
+    if (navigation.isFocused?.()) onFocus();
+    return () => { cancelRecovery?.(); removeFocus?.(); removeBlur?.(); };
+  }, [navigation]);
   // «С этим берут»: к напиткам предлагаем десерты и еду, к остальному — напитки.
   // Товары, которые уже в корзине, не предлагаем.
-  const inCartIds = new Set(items.map(item => item.id));
-  const hasDrink = items.some(item => item.menuCategory === 'Напитки');
-  const hasDessert = items.some(item => item.menuCategory === 'Десерты');
-  const suggestionOrder = hasDrink ? (hasDessert ? ['Еда', 'Десерты'] : ['Десерты', 'Еда']) : ['Напитки'];
-  const suggestions = suggestionOrder
-    .flatMap(category => products.filter(p => p.menuCategory === category && !inCartIds.has(p.id)))
-    .slice(0, 8);
+  const suggestions = React.useMemo(() => {
+    const inCartIds = new Set(items.map(item => item.id));
+    const hasDrink = items.some(item => item.menuCategory === 'Напитки');
+    const hasDessert = items.some(item => item.menuCategory === 'Десерты');
+    const suggestionOrder = hasDrink ? (hasDessert ? ['Еда', 'Десерты'] : ['Десерты', 'Еда']) : ['Напитки'];
+    return suggestionOrder
+      .flatMap(category => products.filter(p => p.menuCategory === category && !inCartIds.has(p.id)))
+      .slice(0, 8);
+  }, [items, products]);
   const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
 

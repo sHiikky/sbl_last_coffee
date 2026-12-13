@@ -43,14 +43,14 @@ export default function AccountDocumentsScreen({ visible, onClose }) {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[styles.backdrop, { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom }]}>
-      <View style={styles.screen}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <View style={[styles.backdrop, { paddingTop: insets.top + spacing.lg }]}>
+      <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
         <View style={[styles.header, { paddingHorizontal: hPad }]}>
           <Text style={styles.title}>Политика и контакты</Text>
           <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Закрыть документы" style={styles.close}><Ionicons name="close" size={24} color={colors.textPrimary} /></TouchableOpacity>
         </View>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: hPad, paddingBottom: spacing.xxl }} showsVerticalScrollIndicator>
+        <ScrollView style={styles.scroll} contentContainerStyle={{ paddingHorizontal: hPad, paddingBottom: spacing.xxl }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator>
           {!approved && <View style={styles.notice}><Text style={styles.noticeTitle}>Черновик политики</Text><Text style={styles.copy}>Этот раздел ещё требует утверждения владельцем кофейни.</Text></View>}
           {approvedUrl && <TouchableOpacity onPress={() => open(approvedUrl)} accessibilityRole="link" style={styles.card}><Text style={styles.link}>Открыть политику на сайте</Text></TouchableOpacity>}
           {privacyPolicySections.map(({ title, paragraphs }) => <View key={title} style={styles.card}><Text style={styles.sectionTitle}>{title}</Text>{paragraphs.map((body, index) => <Text key={index} selectable style={styles.copy}>{body}</Text>)}</View>)}
@@ -72,6 +72,7 @@ export default function AccountDocumentsScreen({ visible, onClose }) {
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'flex-end' },
   screen: { width: '100%', maxWidth: 720, flex: 1, maxHeight: '94%', backgroundColor: colors.background, borderTopLeftRadius: radius.xlarge, borderTopRightRadius: radius.xlarge, overflow: 'hidden' },
+  scroll: { flex: 1, minHeight: 0 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md },
   title: { fontSize: 20, flex: 1, fontWeight: '800', color: colors.textPrimary },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

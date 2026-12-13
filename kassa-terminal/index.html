@@ -8,7 +8,7 @@
 <title>Админ-панель — SBL coffee</title>
 <link rel="preload" href="fonts/Onest-600.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="assets/login-bg.webp" as="image">
-<link rel="stylesheet" href="cashier.css?v=20261202">
+<link rel="stylesheet" href="cashier.css?v=20261214-drink-picker">
 <link rel="stylesheet" href="catalog-admin.css?v=20261202">
 <link rel="stylesheet" href="promo-admin.css?v=20261202">
 <link rel="stylesheet" href="photo-upload.css?v=20261126">
@@ -216,7 +216,11 @@
               <button id="publicationPhotoReset" type="button" class="btn-ghost btn-sm">Сбросить кадр</button>
               <span class="field-hint">Результат справа — именно так фото появится в приложении. Изменения применятся после сохранения публикации.</span>
             </div>
-            <label>Напитки в анонсе · до 12<select id="publicationProducts" multiple size="6" aria-label="Напитки в анонсе"></select><span class="field-hint">Для анонса выберите один или несколько напитков. На ПК удерживайте Ctrl для выбора нескольких.</span></label>
+            <fieldset class="publication-drinks">
+              <legend>Напитки в анонсе</legend>
+              <div id="publicationProducts" class="publication-drinks-list"></div>
+              <span id="publicationProductsCount" class="field-hint" aria-live="polite"></span>
+            </fieldset>
             <label>Переход к товару · необязательно<select id="publicationProduct"><option value="">Без перехода к товару</option></select></label>
             <div><button type="button" class="btn-ghost btn-sm" id="publicationUseProductPhoto">Взять фото выбранного товара</button></div>
           </div>
@@ -280,7 +284,7 @@
 <script src="photo-upload.js?v=20261126"></script>
 <script src="photo-composer.js?v=20261126"></script>
 <script src="catalog-labels.js?v=20261202"></script>
-<script src="content-admin.js?v=20261202"></script>
+<script src="content-admin.js?v=20261214-drink-picker"></script>
 <script src="product-badge.js?v=20261125"></script>
 <script src="catalog-admin.js?v=20261201"></script>
 <script src="promo-admin.js?v=20261202"></script>

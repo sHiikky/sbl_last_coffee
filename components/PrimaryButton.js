@@ -1,6 +1,6 @@
 // components/PrimaryButton.js
 import React, { useRef } from 'react';
-import { Pressable, Animated, StyleSheet, ActivityIndicator, View } from 'react-native';
+import { Pressable, Animated, Easing, Platform, StyleSheet, ActivityIndicator, View } from 'react-native';
 import Text from './AppText';
 import * as Haptics from 'expo-haptics';
 import { colors, radius, spacing, shadow, typography } from '../theme/tokens';
@@ -13,8 +13,15 @@ export default function PrimaryButton({ label, onPress, fullWidth = false, disab
   const isHolo = variant === 'holo';
   const isSilver = variant === 'silver';
 
-  const pressIn  = () => { if (!reduceMotion) Animated.spring(scale, { toValue: 0.96, useNativeDriver: true, speed: 50, bounciness: 0 }).start(); };
-  const pressOut = () => { if (reduceMotion) scale.setValue(1); else Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 12 }).start(); };
+  const animatePress = (toValue, duration) => {
+    if (reduceMotion) {
+      scale.setValue(1);
+      return;
+    }
+    Animated.timing(scale, {
+      toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  };
 
   const handlePress = () => {
     if (disabled || loading) return;
@@ -27,8 +34,8 @@ export default function PrimaryButton({ label, onPress, fullWidth = false, disab
   return (
     <Animated.View style={[fullWidth && { width: '100%' }, { transform: [{ scale }] }]}>
       <Pressable
-        onPressIn={pressIn}
-        onPressOut={pressOut}
+        onPressIn={() => animatePress(.975, 95)}
+        onPressOut={() => animatePress(1, 180)}
         onPress={handlePress}
         disabled={disabled || loading}
         accessibilityRole="button"

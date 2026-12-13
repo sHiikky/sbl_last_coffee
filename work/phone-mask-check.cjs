@@ -47,7 +47,7 @@ const code = babel.transformSync(fs.readFileSync(path.join(root, 'screens/CartSc
   babelrc: false, configFile: false, plugins: ['@babel/plugin-transform-modules-commonjs', '@babel/plugin-transform-react-jsx'],
 }).code;
 const states = [], refs = [], effects = []; let stateIndex = 0, refIndex = 0;
-const React = {
+const React = {useMemo: fn => fn(),
   createElement(type, props, ...children) { return { type, props: props || {}, children }; },
   useState(initial) { const i = stateIndex++; if (!(i in states)) states[i] = initial; return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next; }]; },
   useRef(initial) { const i = refIndex++; if (!(i in refs)) refs[i] = { current: initial }; return refs[i]; },
@@ -55,7 +55,7 @@ const React = {
 };
 const native = { Platform: { OS: 'web' }, useWindowDimensions: () => ({ width: 390 }), StyleSheet: { create: value => value }, Alert: { alert() {} } };
 for (const name of ['View','Text','TextInput','TouchableOpacity','FlatList','ScrollView','KeyboardAvoidingView']) native[name] = name;
-const mocks = {
+const mocks = {'../navigation/afterTabTransition': { afterTabTransition: () => () => {} },
   react: { __esModule: true, default: React, ...React }, 'react-native': native,
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
   'expo-haptics': {}, '@expo/vector-icons': { Ionicons: 'Icon' },

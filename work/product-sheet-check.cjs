@@ -8,6 +8,10 @@ assert.equal(Object.keys(manifest.photos).length,45);
 assert(visualModule.getProductVisual({image:{uri:source}}).hue>=0);
 assert.equal(visualModule.getProductVisual({image:{uri:source+'?new-version'}}).cutout,null);
 assert.equal(visualModule.getProductVisual({image:{uri:source+'?new-version'}}).hue,32,'new photo cannot inherit an old palette');
+const photoPalette = { hue: 120, saturation: 38, fromPhoto: true };
+const updatedVisual = visualModule.getProductVisual({ image: { uri: source + '?new-version' } }, photoPalette);
+assert.equal(updatedVisual.hue, 120, 'a new photo can set the hue without a saved URL');
+assert.equal(updatedVisual.base[0], 'hsl(120, 70%, 20%)');
 assert.equal(model.availableProductQuantity(98),1);assert.equal(model.availableProductQuantity(99),0);
 assert(model.productSheetHeight(400,30)<=358);assert(model.productSheetHeight(800,44)<800);
 let counts={};for(let i=0;i<20;i++)counts=model.changeAdditionCount(counts,'m'+i,1);
@@ -24,16 +28,17 @@ function makeScreen(extra={}){
   const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),Fragment:'Fragment',
     useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
     useRef(initial){const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},
-    useMemo(fn){cursor++;return fn();},useCallback(fn){cursor++;return fn;},useEffect(fn){cursor++;effects.push(fn);}};
+    useMemo(fn){cursor++;return fn();},useCallback(fn){cursor++;return fn;},useEffect(fn){cursor++;effects.push(fn);},useLayoutEffect(fn){cursor++;effects.push(fn);}};
   class Value{constructor(n){this.n=n;}setValue(n){this.n=n;}interpolate(){return 0;}stopAnimation(){}}
   const Animated={Value,View:'AnimatedView',timing:(_value,config)=>({start:callback=>animations.push({config,callback}),stop(){}}),spring:()=>({start(){}})};
-  const native={Platform:{OS:extra.platform||'ios'},Keyboard:{addListener:(name,callback)=>{keyboardListeners[name]=callback;return{remove:()=>delete keyboardListeners[name]};},dismiss:()=>{keyboardDismissed++;}},View:'View',Text:'Text',TextInput:'TextInput',ScrollView:'ScrollView',Pressable:'Pressable',KeyboardAvoidingView:'KeyboardAvoidingView',Share:{share:async()=>{}},
+  const native={Platform:{OS:extra.platform||'ios'},Keyboard:{addListener:(name,callback)=>{keyboardListeners[name]=callback;return{remove:()=>delete keyboardListeners[name]};},dismiss:()=>{keyboardDismissed++;}},View:'View',Text:'Text',TextInput:'TextInput',ScrollView:'ScrollView',Pressable:'Pressable',KeyboardAvoidingView:'KeyboardAvoidingView',
     StyleSheet:{create:x=>x,absoluteFill:{}},Animated,Easing:{in:x=>x,out:x=>x,cubic:1},useWindowDimensions:()=>extra.window||({width:390,height:844,fontScale:1}),PanResponder:{create:config=>({panHandlers:config})},BackHandler:{addEventListener:()=>({remove(){}})}};
   const mocks={react:React,'react-native':native,'react-native-safe-area-context':{useSafeAreaInsets:()=>extra.insets||({top:44,bottom:34,left:0,right:0})},'@react-navigation/native':{useFocusEffect(){}},'expo-status-bar':{StatusBar:'StatusBar'},'expo-haptics':{impactAsync:async()=>{},selectionAsync:async()=>{},ImpactFeedbackStyle:{Light:'light'}},'@expo/vector-icons':{Ionicons:'Icon'},'expo-linear-gradient':{LinearGradient:'Gradient'},
-    '../theme/tokens':tokens,'../theme/productSheet':material,'../data/products':{cartKey:cartDomain.optionCartKey,formatPrice:n=>`${n} ₽`},'../lib/cartOptions':cartDomain,'../lib/photoComposition':{getPhotoComposition:()=>({fit:'contain',zoom:.9,offsetX:0,offsetY:0})},'../lib/productVisuals':visualModule,'../lib/productSheetModel':model,'../lib/productLinks':{shareProduct:async()=>({copied:true})},'../hooks/useMotionPreference':()=>extra.motionPreference||({reduceMotion:true,ready:true}),'../lib/modifierGroups':load('lib/modifierGroups.js'),'../lib/additionsPresentation':load('lib/additionsPresentation.js')};
+    '../theme/tokens':tokens,'../theme/productSheet':material,'../data/products':{cartKey:cartDomain.optionCartKey,formatPrice:n=>`${n} ₽`},'../lib/cartOptions':cartDomain,'../lib/photoComposition':{getPhotoComposition:()=>({fit:'contain',zoom:.9,offsetX:0,offsetY:0})},'../lib/productVisuals':visualModule,'../lib/productSheetModel':model,'../hooks/useMotionPreference':()=>extra.motionPreference||({reduceMotion:true,ready:true}),'../lib/modifierGroups':load('lib/modifierGroups.js'),'../lib/additionsPresentation':load('lib/additionsPresentation.js')};
+  mocks['../hooks/useProductVisual'] = product => visualModule.getProductVisual(product);
   const code=babel.transformSync(fs.readFileSync(path.join(__dirname,'../screens/ProductScreen.js'),'utf8'),{babelrc:false,configFile:false,plugins:['@babel/plugin-transform-react-jsx','@babel/plugin-transform-modules-commonjs']}).code;
   const mod={exports:{}};vm.runInNewContext(code,{module:mod,exports:mod.exports,console,require:n=>{if(n in mocks)return mocks[n];if(n.startsWith('../components/'))return n;throw Error(n);}});
-  const props={route:{params:{product:base}},navigation:{goBack:()=>backs.push('back'),navigate(){}},products:[base,large],modifiers:[syrup,milk],onAddToCart:(...args)=>{calls.push(args);return true;},...extra};
+  const props={route:{params:{product:base}},navigation:{goBack:()=>backs.push('back'),navigate(){}},products:[base,large],modifiers:[syrup,milk],motionPreference:{reduceMotion:true,ready:true},onAddToCart:(...args)=>{calls.push(args);return true;},...extra};
   const render=()=>{cursor=0;effects.length=0;return mod.exports.default(props);};
   return{props,render,calls,backs,animations,effects,keyboardListeners,get keyboardDismissed(){return keyboardDismissed;}};
 }
@@ -57,10 +62,10 @@ const motionPreference={reduceMotion:true,ready:false};const entrance=makeScreen
 motionPreference.ready=true;motionPreference.reduceMotion=false;entrance.render();entrance.effects[1]();assert.equal(entrance.animations[0].config.duration,340,'normal entrance slides after preference resolves');
 entrance.effects[1]();assert.equal(entrance.animations.length,1,'preference updates never replay the entrance');
 // Run the actual App callback independently to verify batch merging and current prices.
-const app=fs.readFileSync(path.join(__dirname,'../App.js'),'utf8');const start=app.indexOf('  const addToCart = '),end=app.indexOf('  const refreshCheckoutPrices',start);
+const app=fs.readFileSync(path.join(__dirname,'../App.js'),'utf8');const start=app.indexOf('  const addToCart = '),end=app.indexOf('  const retryCatalog',start);
 let merged={},updates=0;const body=app.slice(start,end)+'\nreturn addToCart;';
 let loginRoute=null;const navigationRef={current:{navigate:name=>{loginRoute=name;}}};
-const makeAppAdd=(account,items=[base])=>new Function('account','navigationRef','products','modifiers','makeCartItem','setCart','additionTitle','presentAdditions',body)(account,navigationRef,items,[{...syrup,price:35}],cartDomain.makeCartItem,fn=>{updates++;merged=fn(merged);},load('lib/additionsPresentation.js').additionTitle,load('lib/additionsPresentation.js').presentAdditions);
+const makeAppAdd=(account,items=[base])=>new Function('account','navigationRef','products','modifiers','makeCartItem','setCart','additionTitle','presentAdditions','useCallback',body)(account,navigationRef,items,[{...syrup,price:35}],cartDomain.makeCartItem,fn=>{updates++;merged=fn(merged);},load('lib/additionsPresentation.js').additionTitle,load('lib/additionsPresentation.js').presentAdditions,callback=>callback);
 const guestAdd=makeAppAdd(null);assert.equal(guestAdd(base,[],'',1),'auth','guest cannot add: login required');assert.equal(loginRoute,'Login');assert.equal(updates,0,'guest add never touches the cart');
 const appAdd=makeAppAdd({id:'user',phone:'+79990000000'});
 appAdd(base,[{...syrup,quantity:2}], 'Ваниль',3);const line=Object.values(merged)[0];assert.equal(line.qty,3);assert.equal(line.unitPrice,350);assert.equal(updates,1);
@@ -93,7 +98,7 @@ const flatten=value=>Object.assign({},...(Array.isArray(value)?value.flat(Infini
 for(const [width,height,fontScale,left,right] of [[320,568,1,0,0],[360,640,1,0,0],[384,854,1,0,0],[430,932,1,0,0],[844,390,1,44,44],[768,1024,1,0,0],[320,568,2,0,0],[390,844,1.5,0,0]]) {
   const insets={top:24,bottom:24,left,right};
   const dimensions={width,height,fontScale};
-  const responsive=makeScreen({window:dimensions,insets});
+  const responsive=makeScreen({window:dimensions,insets,modifiers:[syrup,{...milk,name:'Молоко 100 мл',displayName:'Молоко 100 мл'}]});
   const rendered=responsive.render();
   const sheet=all(rendered,n=>n.props?.accessibilityViewIsModal)[0];
   const bounds=flatten(sheet.props.style);
@@ -103,11 +108,9 @@ for(const [width,height,fontScale,left,right] of [[320,568,1,0,0],[360,640,1,0,0
   assert(photo.props.width<=bounds.width&&photo.props.height<=176,'hero adapts to the usable viewport');
   const scrolling=all(rendered,n=>n.type==='ScrollView'&&n.props.ref)[0];
   assert(scrolling.props.showsVerticalScrollIndicator,'long content exposes vertical scrolling');
-  const row=all(rendered,n=>n.type==='ScrollView'&&n.props.accessibilityLabel?.startsWith('Добавки:'))[0];
-  assert.equal(flatten(row.props.style).flexShrink,0,'horizontal row retains its full intrinsic height');
-  const tiles=all(row,n=>n.type==='../components/ProductGlass');
-  assert(tiles.every(n=>flatten(n.props.style).width*2+12<=bounds.width-32),'two addition tiles fit without a fixed minimum width');
-  assert.equal(all(rendered,n=>n.type==='ScrollView'&&n.props.horizontal).length,1,'group tabs wrap rather than clipping off-screen');
+  const additions=label(scrolling,'Добавки: Молоко и сливки');
+  assert.ok(label(additions,'Добавить добавку Молоко 100 мл'),'additions remain available inside the main scroll');
+  assert.equal(all(rendered,n=>n.type==='ScrollView'&&n.props.horizontal).length,0,'additions and tabs do not require horizontal scrolling');
   assert(!all(scrolling,n=>n===add(rendered)).length,'purchase dock remains outside scrolling content');
   const purchase=add(rendered);
   assert(!all(purchase,n=>n.props?.numberOfLines===1).length,'large text and price may wrap without truncation');
@@ -117,3 +120,87 @@ const compact=model.productSheetLayout({width:360,height:640,topInset:24,bottomI
 const tall=model.productSheetLayout({width:360,height:900,topInset:24,bottomInset:24});
 assert(compact.photoHeight<tall.photoHeight,'short phones allocate less space to the photo');
 console.log('PASS: actual sheet layout contracts at eight phone/tablet/landscape/font-scale configurations (native rendering pending)');
+
+async function checkPhotoReplacement() {
+  const png = require('upng-js');
+  const requests = new Map();
+  const removedSamples = [];
+  const sampleSize = 32;
+  const pixelsFor = getColor => {
+    const rgba = new Uint8Array(sampleSize * sampleSize * 4);
+    for (let offset = 0; offset < rgba.length; offset += 4) {
+      rgba.set(getColor(Math.floor(offset / (4 * sampleSize))), offset);
+    }
+    return rgba;
+  };
+  let state = null;
+  let dependencies;
+  let cleanup;
+  const useProductVisual = load('hooks/useProductVisual.js', {
+    react: {
+      useState: () => [state, value => { state = value; }],
+      useEffect: (effect, [source]) => {
+        if (source === dependencies) return;
+        cleanup?.();
+        dependencies = source;
+        cleanup = effect();
+      },
+    },
+    'react-native': { Platform: { OS: 'ios' } },
+    'expo-asset': {},
+    'expo-file-system': { File: class {
+      constructor(uri) { this.uri = uri; }
+      delete() { removedSamples.push(this.uri); }
+    } },
+    'expo-image': { Image: {
+      loadAsync: source => new Promise(resolve => requests.set(source, resolve)),
+    } },
+    'expo-image-manipulator': {
+      SaveFormat: { PNG: 'png' },
+      ImageManipulator: { manipulate: image => ({
+        release() {},
+        async renderAsync() {
+          return {
+            release() {},
+            async saveAsync(options) {
+              assert.equal(options.format, 'png');
+              assert.equal(options.base64, true);
+              const encoded = png.encode([image.rgba.buffer], sampleSize, sampleSize, 0);
+              return { uri: image.uri, base64: Buffer.from(encoded).toString('base64') };
+            },
+          };
+        },
+      }) },
+    },
+    'base64-js': require('base64-js'),
+    'upng-js': png,
+    '../lib/productPhotoSource': { productPhotoSource: image => image },
+    '../lib/productVisuals': visualModule,
+  }).default;
+  const render = uri => useProductVisual({ image: uri ? { uri } : null }, { fit: 'contain' });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const resolvePhoto = (uri, getColor) => requests.get(uri)({ uri, rgba: pixelsFor(getColor), release() {} });
+
+  const oldPhoto = 'https://photos.example/old.webp';
+  const greenPhoto = 'https://photos.example/green.webp';
+  const lilacPhoto = 'https://photos.example/lilac.webp';
+  assert.equal(render(oldPhoto).hue, 32);
+  assert.equal(render(greenPhoto).hue, 32);
+  resolvePhoto(greenPhoto, () => [35, 155, 50, 255]);
+  await settle();
+  const green = render(greenPhoto).hue;
+  assert.ok(green > 105 && green < 155, 'the current photo supplies the green hue');
+  resolvePhoto(oldPhoto, () => [190, 65, 30, 255]);
+  await settle();
+  assert.equal(render(greenPhoto).hue, green, 'late old photo cannot retint the card');
+  assert.equal(render(lilacPhoto).hue, 32, 'the next photo cannot inherit the green tint');
+  resolvePhoto(lilacPhoto, row => row < 5 ? [176, 152, 187, 255] : [124, 99, 76, 255]);
+  await settle();
+  const lilac = render(lilacPhoto).hue;
+  assert.ok(lilac > 260 && lilac < 315, 'the lilac drink wins over the larger brown reflections');
+  assert.deepEqual(removedSamples, [greenPhoto, oldPhoto, lilacPhoto]);
+  assert.equal(render(null).hue, 32, 'removing the image resets its color');
+  console.log('PASS: lossless PNG palette, lilac vs. brown reflections, photo replacement, stale completion and temporary file cleanup');
+}
+
+checkPhotoReplacement().catch(error => { console.error(error); process.exitCode = 1; });

@@ -16,7 +16,7 @@ function makeCart({ preparationGate = null } = {}) {
   const rpc = deferred(), calls = { submitted: [], saved: [], cleared: [], marked: [], orders: [], alerts: [], refreshes: 0 };
   let owner = 'customer-A', pending = null, stateIndex = 0, refIndex = 0;
   const states = [], refs = [];
-  const React = {
+  const React = {useMemo: fn => fn(),
     createElement(type, props, ...children) { return { type, props: props || {}, children }; },
     useState(initial) {
       const index = stateIndex++; if (!(index in states)) states[index] = initial;
@@ -37,7 +37,7 @@ function makeCart({ preparationGate = null } = {}) {
     classifyOrderError: () => ({ type: 'unknown', code: null }),
     CHECKOUT_ATTEMPT_STATE: { SUBMITTING: 'submitting', UNKNOWN: 'unknown' }, CHECKOUT_RECOVERY_OUTCOME: {},
   };
-  const mocks = {
+  const mocks = {'../navigation/afterTabTransition': { afterTabTransition: () => () => {} },
     react: { __esModule: true, default: React, ...React }, 'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     'expo-haptics': { notificationAsync: async () => {}, selectionAsync: async () => {}, NotificationFeedbackType: { Success: 'success', Error: 'error' } },

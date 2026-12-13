@@ -3,9 +3,7 @@ import { View, TouchableOpacity, FlatList, ScrollView, Pressable, TextInput, Key
 import Text from '../components/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { LinearGradient } from 'expo-linear-gradient';
 import QuickProductCard from '../components/QuickProductCard';
 import EmptyState from '../components/EmptyState';
 import ScreenHeader from '../components/ScreenHeader';
@@ -533,13 +531,6 @@ export default function MenuScreen({ route, navigation, cart = {}, products = []
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={[styles.header, { paddingTop: insets.top, paddingBottom: searchOpen ? 0 : spacing.sm }]}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <BlurView tint="light" intensity={20} style={StyleSheet.absoluteFill} />
-          <LinearGradient
-            colors={['rgba(239,240,237,0)', colors.background]}
-            start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill}
-          />
-        </View>
         <ScreenHeader title="Меню" action={
           <Pressable accessibilityRole="button" accessibilityLabel={searchOpen ? 'Закрыть поиск' : 'Поиск по меню'} onPress={toggleSearch} style={({ pressed }) => [styles.searchButton, pressed && !nativeGlass && styles.searchButtonPressed]}>
             {nativeGlass ? (

@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler';
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Pressable, Linking, Easing, Dimensions, AppState, Alert, Platform } from 'react-native';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Pressable, Linking, Easing, AppState, Alert, Platform, useWindowDimensions } from 'react-native';
 import Text, { FontReadyContext } from './components/AppText';
 import { StatusBar } from 'expo-status-bar';
 import * as NavigationBar from 'expo-navigation-bar';
@@ -31,6 +31,7 @@ import CafeLocationScreen from './screens/CafeLocationScreen';
 import useMotionPreference from './hooks/useMotionPreference';
 import { parseProductLink } from './lib/productLinks';
 import { HomeIcon, MenuIcon, CartIcon, ProfileIcon } from './navigation/TabIcons';
+import { TAB_TRANSITION_DURATION } from './navigation/afterTabTransition';
 import { colors } from './theme/tokens';
 import { cartKey, getProductById } from './data/products';
 import { getAvailableRewards } from './loyalty/loyaltyService';
@@ -56,23 +57,30 @@ import {
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+const MemoMenuScreen = React.memo(MenuScreen);
 if (Platform.OS !== 'web') void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const TAB_BAR_HEIGHT = 64;
-const SCREEN_WIDTH = Dimensions.get('window').width;
 
-// Полноценный горизонтальный "перелист" между табами: текущий экран уезжает
-// в одну сторону, следующий въезжает с другой — вместо едва заметного shift.
-const pageSlideInterpolator = ({ current }) => ({
+const tabTransition = {
+  animation: 'timing',
+  config: { duration: TAB_TRANSITION_DURATION, easing: Easing.bezier(.37, 0, .22, 1) },
+};
+
+const tabSceneInterpolator = ({ current }, distance) => ({
   sceneStyle: {
-    transform: [
-      {
-        translateX: current.progress.interpolate({
-          inputRange: [-1, 0, 1],
-          outputRange: [-SCREEN_WIDTH, 0, SCREEN_WIDTH],
-        }),
-      },
-    ],
+    opacity: current.progress.interpolate({
+      inputRange: [-1, 0, 1],
+      outputRange: [0, 1, 0],
+      extrapolate: 'clamp',
+    }),
+    transform: [{
+      translateX: current.progress.interpolate({
+        inputRange: [-1, 0, 1],
+        outputRange: [-distance, 0, distance],
+        extrapolate: 'clamp',
+      }),
+    }],
   },
 });
 const STORAGE_KEYS = {
@@ -124,6 +132,8 @@ function Tabs({
   onCheckoutAttemptUncertain,
 }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const tabSlideDistance = Math.min(width * .18, 110);
   const fontsReady = useContext(FontReadyContext);
   const { reduceMotion } = useMotionPreference();
   const cartCount = account ? Object.values(cart).reduce((sum, item) => sum + item.qty, 0) : 0;
@@ -131,16 +141,14 @@ function Tabs({
 
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
+      screenOptions={({ route, navigation }) => ({
         headerShown: false,
-        sceneStyleInterpolator: reduceMotion ? undefined : pageSlideInterpolator,
-        transitionSpec: {
-          animation: 'timing',
-          config: {
-            duration: reduceMotion ? 0 : 280,
-            easing: Easing.out(Easing.cubic),
-          },
-        },
+        lazy: false,
+        animation: reduceMotion ? 'none' : 'shift',
+        sceneStyle: { backgroundColor: colors.background },
+        // The previous scene stays opaque underneath until the new one covers it.
+        sceneStyleInterpolator: state => navigation.isFocused() && !reduceMotion ? tabSceneInterpolator(state, tabSlideDistance) : {},
+        transitionSpec: reduceMotion ? undefined : tabTransition,
         tabBarShowLabel: true,
         tabBarActiveTintColor: colors.accent,
         // Было слишком светлое (#B0AEA8) — на белом фоне неактивные иконки/
@@ -205,7 +213,7 @@ function Tabs({
 
       <Tab.Screen name="MenuTab" options={{ tabBarLabel: 'Меню', title: 'Меню' }}>
         {props => (
-          <MenuScreen
+          <MemoMenuScreen
             {...props}
             cart={cart}
             products={products}
@@ -214,7 +222,6 @@ function Tabs({
             onRetryCatalog={onRetryCatalog}
             onAddToCart={onAddToCart}
             onDecrement={onDecrement}
-            onRefreshCheckout={onRefreshCheckout}
             onToggleFavorite={onToggleFavorite}
             favoriteIds={favorites}
             tabBarHeight={tabBarHeight}
@@ -302,7 +309,8 @@ function RootStack({
   onRequestCheckoutRecovery,
   onCheckoutAttemptUncertain,
 }) {
-  const { reduceMotion } = useMotionPreference();
+  const motionPreference = useMotionPreference();
+  const { reduceMotion } = motionPreference;
   // Keep the complete ordering catalog in App for cart refresh/history/additions.
   // Only customer discovery and product choices use the photo-only projection.
   const menuProducts = useMemo(() => selectMenuProducts(products), [products]);
@@ -356,6 +364,7 @@ function RootStack({
           <ProductScreen
             key={props.route.params.product.id}
             {...props}
+            motionPreference={motionPreference}
             cart={cart}
             products={menuProducts}
             modifiers={modifiers}
@@ -907,7 +916,7 @@ export default function App() {
   // уже отдельная позиция со своей ценой — поэтому один товар = одна строка
   // корзины, без выбора опций поверх цены (раньше это делали sizeId/milkId/
   // temperatureId/addonIds, теперь не нужны).
-  const addToCart = (product, selectedModifiers = [], preparationNote = '', quantity = 1) => {
+  const addToCart = useCallback((product, selectedModifiers = [], preparationNote = '', quantity = 1) => {
     // Гость смотрит меню, но корзина доступна только после входа по номеру.
     if (!account) { navigationRef.current?.navigate('Login'); return 'auth'; }
     product = products.find(current => current.id === product?.id && current.isAvailable !== false);
@@ -923,8 +932,9 @@ export default function App() {
     if (!item) return false;
     setCart(prev => ({ ...prev, [item.key]: { ...item, qty: Math.min(99, (prev[item.key]?.qty || 0) + quantity) } }));
     return true;
-  };
+  }, [account, products, modifiers]);
 
+  const retryCatalog = useCallback(() => { void catalogRefresh.current(); }, []);
   const refreshCheckoutPrices = async () => {
     const request = ++catalogRevision.current;
     setCatalogLoading(true);
@@ -935,7 +945,7 @@ export default function App() {
     } catch (error) { if (request === catalogRevision.current) setCatalogError(error); throw error; }
     finally { if (request === catalogRevision.current) setCatalogLoading(false); }
   };
-  const decrementCart = (key) => {
+  const decrementCart = useCallback((key) => {
     setCart(prev => {
       const existing = prev[key];
       if (!existing) return prev;
@@ -946,14 +956,14 @@ export default function App() {
       }
       return { ...prev, [key]: { ...existing, qty: existing.qty - 1 } };
     });
-  };
+  }, []);
 
-  const toggleFavorite = (productId) => {
+  const toggleFavorite = useCallback((productId) => {
     if (!account) { navigationRef.current?.navigate('Login'); return; }
     setFavoriteIds(prev => (
       prev.includes(productId) ? prev.filter(id => id !== productId) : [...prev, productId]
     ));
-  };
+  }, [account]);
 
   const repeatOrder = (order) => {
     if (!account) { navigationRef.current?.navigate('Login'); return; }
@@ -1104,7 +1114,7 @@ export default function App() {
             modifiers={modifiers}
             catalogLoading={catalogLoading}
             catalogError={catalogError}
-            onRetryCatalog={() => { void catalogRefresh.current(); }}
+            onRetryCatalog={retryCatalog}
             onAddToCart={addToCart}
             onIncrement={(item) => addToCart(productsById[item.id], item.modifiers || [], item.preparationNote || '')}
             onDecrement={decrementCart}

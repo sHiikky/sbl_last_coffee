@@ -158,11 +158,10 @@ npx eas build -p ios --profile ios-store
 
 Android production предназначен для магазинной сборки AAB, тестовый APK7 сделан
 профилем preview-push-vps. iOS — только iPhone (supportsTablet=false).
-У production/ios-store клиентский push сейчас false, у preview-push-vps true.
-Серверная отправка push **выключена**, таймеров рассылки нет. Не включать
-рассылку и не менять профили автоматически: сначала контролируемый тест
-на устройстве, затем согласованная конфигурация и достоверные анкеты/описание.
-Наличие модуля уведомлений не подтверждает доставку.
+Клиентская регистрация push включена в профилях `ios-store` и `preview-push-vps`.
+В TestFlight проверьте на iPhone запрос разрешения, регистрацию устройства
+и получение одного тестового уведомления. Актуальное состояние серверной
+отправки описано в `PROJECT_CONTEXT.md` в корне рабочей папки.
 
 Тестовый APK7: **[скачать1.0.0(7)](https://expo.dev/artifacts/eas/L8gMEnEzQSjMuaWKaAOhANSmQunG-1PpAqPbAFH-dnk.apk)**,
 build **559fa5e7-8240-4c3f-8d18-97a4e40efb8d**. Это тестовый APK, не готовый AAB для Play.
