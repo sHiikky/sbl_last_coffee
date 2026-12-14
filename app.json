@@ -2,7 +2,7 @@
   "expo": {
     "name": "SBL",
     "slug": "sbl-coffee",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/brand/app-icon.png",
     "userInterfaceStyle": "light",
