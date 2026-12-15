@@ -53,7 +53,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.shikky.sbl",
-      "buildNumber": "1",
+      "buildNumber": "7",
       "config": {
         "usesNonExemptEncryption": false
       },

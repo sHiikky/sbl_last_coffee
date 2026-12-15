@@ -1116,7 +1116,7 @@ export default function App() {
         <Pressable accessibilityRole="button" onPress={() => setLinkNotice(null)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: colors.accent, fontWeight: '700' }}>Понятно</Text></Pressable>
       </View>}
       </View> : <View style={{ flex: 1, backgroundColor: colors.launchBackground }} />}
-      {launchDone && account && authUserId && !orderComplete && <NotificationPrompt userId={authUserId} blocked={!!(loyalty.celebratingReward || pendingProductId || linkNotice || navigationRef.current?.getCurrentRoute?.()?.name === 'Product')} />}
+      {launchDone && <NotificationPrompt userId={authUserId} blocked={!!(orderComplete || loyalty.celebratingReward || pendingProductId || linkNotice || navigationRef.current?.getCurrentRoute?.()?.name === 'Product')} />}
       {!launchDone && <BrandLaunch ready={appReady} onDone={() => setLaunchDone(true)} />}
     </SafeAreaProvider>
     </FontReadyContext.Provider>
